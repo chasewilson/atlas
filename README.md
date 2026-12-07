@@ -1,9 +1,41 @@
 # Atlas
 
-A Claude Code plugin. `/atlas` maps a codebase as nested boxes you open in place: the app, then
-frontend / backend / database, then meaningful groups, then files. Arrows come from real imports, and arrows
-leaving an open box merge at a gateway dot on its border. Hover shows one line. Drag boxes where you like. A timeline of recent commits lights up what changed,
-and right-clicking a box asks Claude about it.
+**See a codebase as boxes you open in place, and see what changed.**
+
+Atlas is a Claude Code plugin. Run `/atlas` in a repo. Claude reads the code and groups it by what it *does*,
+then a builder adds the facts (real imports, database tables, outside services, git history). The result is a
+single interactive page: the app as one box, which opens into frontend / backend / database, then meaningful
+groups, then files.
+
+![Opening the app, then the server, then one group](docs/drill.gif)
+
+## What you can do
+
+**Drill down.** Double-click a box to open it in place. Arrows attach to the deepest open box, and arrows
+leaving an open box merge at a gateway dot on its border, labelled with how they talk (HTTPS, SQL, actions).
+Hover for one line about any box. Drag boxes wherever you like; Atlas remembers where you put them.
+
+**See the database.** The datastore holds the real tables: columns, primary and foreign keys, and arrows from
+the code that uses each table. Reads Drizzle, JPA `@Entity`, SQL `CREATE TABLE` and Prisma.
+
+![Database box with tables and foreign keys](docs/tables.png)
+
+**See what changed.** A timeline of recent commits runs along the bottom. Pick a commit, or drag across several,
+and the boxes that changed light up with `+added −removed` counts, brighter for bigger changes. New arrows show
+in green, removed ones dashed. "Open changes" opens just the boxes needed to show the changed files.
+
+![Picking a commit, opening the changes, reading a diff](docs/history.gif)
+
+![A range of five commits, one level open](docs/range.png)
+
+**Read the diff when you want it.** Diffs stay hidden until you ask. Double-click a changed file to see its diff,
+then open it in VS Code at the changed line, copy the `git` command, or ask Claude about it.
+
+![Diff card for one file](docs/diff.png)
+
+**Ask Claude.** Right-click any box: *Explain this*, *How does it connect?*, *What's risky here?*, or your own
+question. On changed boxes: *Explain this change*. Asking inside the page works when it's published as a
+Claude artifact (`/atlas` does this for you); anywhere else, "Copy for Claude Code" gives you a prompt to paste.
 
 ## Install
 
@@ -12,18 +44,32 @@ and right-clicking a box asks Claude about it.
 /plugin install atlas@atlas
 ```
 
-Then run `/atlas` in any repo (JS/TS, Java/Kotlin, Python).
+Then run `/atlas` in any repo (JS/TS, Java/Kotlin, Python). Run it again later to refresh the map and history.
 
 ## How it works
 
-- Claude writes `<repo>/.atlas/model.json`: the **meaning**. Boxes, names, ≤10-word summaries, which files
-  each group owns (globs), outside services, people, and links code can't show.
-- `skills/atlas/build.mjs` adds the **facts**. It places every file, reads imports, detects outside services,
-  and writes `<repo>/.atlas/atlas.html` (the page) and `index.json` (file → group), plus `diffs.json` (per-commit diffs, loaded on demand).
-- `skills/atlas/viewer.html` is the page: ELK.js layout, hand-drawn bundled edges, drag to rearrange.
+- Claude writes `<repo>/.atlas/model.json`: the **meaning**. Boxes, 1–3 word names, ≤10-word summaries,
+  which files each group owns (globs), outside services, people, and links code can't show.
+- `skills/atlas/build.mjs` adds the **facts**. It places every file, reads imports, finds tables and
+  outside services, reads the last 100 commits, and writes `atlas.html` (the page), `index.json`
+  (file → box) and `diffs.json` (loaded only when you open a diff).
+- `skills/atlas/viewer.html` is the page: ELK.js layout, hand-drawn bundled arrows, no framework.
 
 ```
-node skills/atlas/build.mjs <repo>/.atlas/model.json --summary
+node skills/atlas/build.mjs <repo>/.atlas/model.json --summary    # also: --commits N, --since DATE, --no-history
 ```
 
 See `skills/atlas/SKILL.md` for the model schema, and `skills/atlas/examples/shelf.json` for a full example.
+
+## Try it on the demo
+
+The pictures above are of **Shelf**, a small made-up app (neighbours lending books) with a few weeks of history:
+
+```
+node demo/make-shelf.mjs /tmp/shelf
+node skills/atlas/build.mjs /tmp/shelf/.atlas/model.json
+npx serve /tmp/shelf/.atlas        # then open the atlas.html it lists
+```
+
+You can also open `atlas.html` straight from disk; everything works except diffs, which browsers won't load
+from a local file.
