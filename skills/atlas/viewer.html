@@ -13,7 +13,7 @@
    COLOUR white, black ink, one mint field for data stores; night black with mint ink
    TYPE Space Grotesk for names, Inter for the one-line summaries
    LAYOUT full-screen canvas; two small buttons bottom right; hover card follows the pointer */
-:root{color-scheme:light dark;--acc:light-dark(#0a8f4e,#5fe3a1);--bg:light-dark(#ffffff,#0a0a0a);--ink:light-dark(#0b0b10,#f2f2f2);--mute:light-dark(#5d5d66,#a2a2aa);--line:light-dark(#0b0b10,#f2f2f2);--mint:light-dark(#b8f5d0,#1f5a3c);--tint:light-dark(#0b0b10,#ffffff);--card:light-dark(#ffffff,#141414)}
+:root{color-scheme:light dark;--ai:light-dark(#6d3fe0,#b69cff);--acc:light-dark(#0a8f4e,#5fe3a1);--bg:light-dark(#ffffff,#0a0a0a);--ink:light-dark(#0b0b10,#f2f2f2);--mute:light-dark(#5d5d66,#a2a2aa);--line:light-dark(#0b0b10,#f2f2f2);--mint:light-dark(#b8f5d0,#1f5a3c);--tint:light-dark(#0b0b10,#ffffff);--card:light-dark(#ffffff,#141414)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -82,10 +82,22 @@ body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-se
 .e.nw{stroke:var(--acc);stroke-opacity:.95}
 .e.gone{stroke-dasharray:5 5;stroke-opacity:.55}
 #tl{position:fixed;left:16px;bottom:14px;right:var(--ui-w,330px);z-index:5;display:flex;align-items:flex-end;gap:10px}
-#ticks{flex:1;display:flex;align-items:flex-end;gap:2px;height:40px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-top:4px}
-#ticks button{flex:none;width:7px;border:0;padding:0;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--ink) 28%,transparent);cursor:pointer;min-height:4px}
-#ticks button:hover{background:color-mix(in srgb,var(--ink) 60%,transparent)}
-#ticks button.on{background:var(--acc)}
+#lanes{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.lane{display:flex;align-items:flex-end;gap:8px;min-width:0}
+.lane .lbl{display:none;flex:none;width:52px;font-size:11px;color:var(--mute);padding-bottom:1px}
+.two .lane .lbl{display:block}
+#laneT{display:none}.two #laneT{display:flex}
+.ticks{flex:1;display:flex;align-items:flex-end;gap:2px;height:40px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-top:4px}
+.ticks button{flex:none;width:7px;border:0;padding:0;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--ink) 28%,transparent);cursor:pointer;min-height:4px}
+.ticks button:hover{background:color-mix(in srgb,var(--ink) 60%,transparent)}
+.ticks button.on{background:var(--acc)}
+.ticks.t{height:24px}
+.ticks.t button{background:color-mix(in srgb,var(--ai) 45%,transparent)}
+.ticks.t button:hover{background:color-mix(in srgb,var(--ai) 75%,transparent)}
+.ticks.t button.on{background:var(--ai)}
+.ticks.t button.ns{margin-left:7px}
+.hist-t{--acc:var(--ai)}
+.two #cap{bottom:92px}
 #now{flex:none;font:500 13px Inter,sans-serif;min-height:34px;padding:0 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
 #now.on{border-color:var(--ink)}
 #cap{position:fixed;left:16px;bottom:62px;z-index:5;max-width:min(760px,calc(100vw - 32px));display:none;align-items:baseline;gap:10px;background:var(--card);border:1px solid color-mix(in srgb,var(--line) 25%,transparent);border-radius:8px;padding:7px 10px;font-size:13px}
@@ -150,7 +162,7 @@ svg#edges.hide{opacity:0}
 <div id="menu" role="menu"></div>
 <div id="ask" role="dialog" aria-label="Ask about this box"><header><b id="askT"></b><button id="askX" type="button" aria-label="Close">×</button></header><div class="log" id="askLog"></div><form id="askF"><input id="askI" autocomplete="off" placeholder="Ask about this…"><button type="submit">Ask</button></form></div>
 <div id="cap"><b id="capT"></b><span id="capM"></span><button id="openChg" type="button">Open changes</button></div>
-<div id="tl"><div id="ticks" role="toolbar" aria-label="Commits"></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
+<div id="tl"><div id="lanes"><div class="lane" id="laneT"><span class="lbl">Claude</span><div id="tticks" class="ticks t" role="toolbar" aria-label="Claude turns"></div></div><div class="lane" id="laneC"><span class="lbl">Commits</span><div id="ticks" class="ticks" role="toolbar" aria-label="Commits"></div></div></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
 <div id="diff" role="dialog" aria-label="Diff"><header><b id="diffT"></b><a id="diffEd" href="#" rel="noopener">Open in VS Code</a><button id="diffCp" type="button">Copy git command</button><button id="diffAsk" type="button">Ask</button><button class="x" id="diffX" type="button" aria-label="Close">×</button></header><pre id="diffB"></pre></div>
 <div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
 <script>const DATA=/*__DATA__*/null</script>
@@ -413,7 +425,7 @@ function paintSelection() {
 }
 function fitTo(r, pad = 40, maxK = 1.15) {
   const vw = innerWidth, vh = innerHeight;
-  const bottom = H?.commits?.length ? 120 : 50;
+  const bottom = H?.turns?.length ? 150 : H?.commits?.length ? 120 : 50;
   const k = Math.min(maxK, (vw - pad * 2) / r.w, (vh - pad * 2 - bottom) / r.h);
   return { k, x: (vw - r.w * k) / 2 - r.x * k, y: pad + (vh - pad * 2 - bottom - r.h * k) / 2 - r.y * k };
 }
@@ -552,13 +564,16 @@ addEventListener("keydown", (ev) => {
 });
 
 // History: pick a commit (or drag across a range) to light up what changed.
-const H = D.history, ticks = document.getElementById("ticks");
+// Two rows: commits, and Claude turns (recorded by the plugin's hook). A selection lives in one row.
+const H = D.history, ticks = document.getElementById("ticks"), tticks = document.getElementById("tticks");
+const LANES = { c: H?.commits || [], t: H?.turns || [] }, laneEl = { c: ticks, t: tticks };
+const byH = new Map([...LANES.c, ...LANES.t].map((c) => [c.h, c]));
+const picked = () => (cur ? LANES[cur.lane].slice(cur.a, cur.b + 1) : []);
 let cur = null, chg = null, chgMax = 1, span = { add: [], del: [] }, diffData = null;
 function computeChanges() {
   if (!cur) { chg = null; span = { add: [], del: [] }; return; }
   chg = new Map(); const addE = new Map(), delE = new Map();
-  for (let i = cur.a; i <= cur.b; i++) {
-    const c = H.commits[i];
+  for (const c of picked()) {
     for (const f of c.files) {
       if (!N.has(f.n)) continue;
       for (const id of chains.get(f.n)) {
@@ -577,41 +592,49 @@ function computeChanges() {
   chgMax = Math.max(1, ...[...chg.values()].map((v) => v.add + v.del));
 }
 const fmtDay = (d) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-function setSpan(a, b) {
-  cur = a == null ? null : { a: Math.min(a, b), b: Math.max(a, b) };
+const fmtWhen = (d) => new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function setSpan(a, b, lane = "c") {
+  cur = a == null ? null : { lane, a: Math.min(a, b), b: Math.max(a, b) };
   computeChanges();
   document.body.classList.toggle("hist", !!cur);
-  [...ticks.children].forEach((t, i) => t.classList.toggle("on", !!cur && i >= cur.a && i <= cur.b));
+  document.body.classList.toggle("hist-t", cur?.lane === "t");
+  for (const L of ["c", "t"]) [...laneEl[L].children].forEach((t, i) => t.classList.toggle("on", !!cur && cur.lane === L && i >= cur.a && i <= cur.b));
   document.getElementById("now").classList.toggle("on", !cur);
   const cap = document.getElementById("cap");
   if (cur) {
-    const cs = H.commits.slice(cur.a, cur.b + 1), add = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.add, 0), 0), del = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.del, 0), 0);
+    const cs = picked(), isT = cur.lane === "t", add = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.add, 0), 0), del = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.del, 0), 0);
     const out = cs.reduce((x, c) => x + c.out, 0);
-    document.getElementById("capT").textContent = cs.length === 1 ? cs[0].s : `${cs.length} commits`;
-    document.getElementById("capM").textContent = (cs.length === 1 ? `${cs[0].sh} · ${cs[0].a} · ${fmtDay(cs[0].d)}` : `${fmtDay(cs[0].d)} → ${fmtDay(cs[cs.length - 1].d)}`) + ` · +${add.toLocaleString()} −${del.toLocaleString()}` + (span.add.length || span.del.length ? ` · ${span.add.length} new, ${span.del.length} gone arrows` : "") + (out ? ` · ${out} files off the map` : "");
+    document.getElementById("capT").textContent = cs.length === 1 ? cs[0].s : `${cs.length} ${isT ? "Claude turns" : "commits"}`;
+    document.getElementById("capM").textContent = (cs.length === 1 ? (isT ? `Claude · ${fmtWhen(cs[0].d)}` : `${cs[0].sh} · ${cs[0].a} · ${fmtDay(cs[0].d)}`) : `${fmtDay(cs[0].d)} → ${fmtDay(cs[cs.length - 1].d)}`) + ` · +${add.toLocaleString()} −${del.toLocaleString()}` + (span.add.length || span.del.length ? ` · ${span.add.length} new, ${span.del.length} gone arrows` : "") + (out ? ` · ${out} files off the map` : "");
     cap.classList.add("on");
   } else cap.classList.remove("on");
   renderNodes(); paintSelection();
 }
-if (H && H.commits.length) {
-  const mx = Math.max(...H.commits.map((c) => c.files.reduce((x, f) => x + f.add + f.del, 0) || 1));
-  ticks.innerHTML = H.commits.map((c, i) => { const n = c.files.reduce((x, f) => x + f.add + f.del, 0); return `<button type="button" data-i="${i}" style="height:${(4 + 32 * Math.log10(1 + n) / Math.log10(1 + mx)).toFixed(1)}px" aria-label="${esc(c.s)}"></button>`; }).join("");
-  requestAnimationFrame(() => (ticks.scrollLeft = ticks.scrollWidth));
-  let down = null;
-  ticks.addEventListener("pointerdown", (ev) => { const b = ev.target.closest("button"); if (!b) return; down = +b.dataset.i; setSpan(ev.shiftKey && cur ? cur.a : down, down); ticks.setPointerCapture(ev.pointerId); });
-  ticks.addEventListener("pointermove", (ev) => {
-    const b = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("#ticks button");
-    if (down != null && b) { if (!cur || +b.dataset.i !== cur.b) setSpan(down, +b.dataset.i); return; }
-    if (b) { const c = H.commits[+b.dataset.i]; tip.innerHTML = `<b>${esc(c.s)}</b><div class="m">${esc(c.sh)} · ${esc(c.a)} · ${esc(fmtDay(c.d))} · ${c.files.length} files</div>`; tip.classList.add("on"); tip.style.left = Math.min(ev.clientX, innerWidth - tip.offsetWidth - 12) + "px"; tip.style.top = ev.clientY - tip.offsetHeight - 14 + "px"; }
-  });
-  ticks.addEventListener("pointerup", () => { down = null; });
-  ticks.addEventListener("pointerleave", () => tip.classList.remove("on"));
+if (LANES.c.length || LANES.t.length) {
+  if (LANES.t.length) document.body.classList.add("two");
+  if (!LANES.c.length) document.getElementById("laneC").style.display = "none";
+  for (const L of ["c", "t"]) {
+    const list = LANES[L], el = laneEl[L], H0 = L === "t" ? 18 : 32;
+    const size = (c) => c.files.reduce((x, f) => x + f.add + f.del, 0);
+    const mx = Math.max(1, ...list.map(size));
+    el.innerHTML = list.map((c, i) => `<button type="button" data-i="${i}"${L === "t" && i && list[i - 1].sess !== c.sess ? ' class="ns"' : ""} style="height:${(4 + H0 * Math.log10(1 + size(c)) / Math.log10(1 + mx)).toFixed(1)}px" aria-label="${esc(c.s)}"></button>`).join("");
+    requestAnimationFrame(() => (el.scrollLeft = el.scrollWidth));
+    let down = null;
+    el.addEventListener("pointerdown", (ev) => { const b = ev.target.closest("button"); if (!b) return; down = +b.dataset.i; setSpan(ev.shiftKey && cur?.lane === L ? cur.a : down, down, L); el.setPointerCapture(ev.pointerId); });
+    el.addEventListener("pointermove", (ev) => {
+      const b = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("button"); const mine = b && b.parentElement === el;
+      if (down != null && mine) { if (!cur || +b.dataset.i !== cur.b) setSpan(down, +b.dataset.i, L); return; }
+      if (mine) { const c = list[+b.dataset.i]; tip.innerHTML = `<b>${esc(c.s)}</b><div class="m">${L === "t" ? `Claude · ${esc(fmtWhen(c.d))}` : `${esc(c.sh)} · ${esc(c.a)} · ${esc(fmtDay(c.d))}`} · ${c.files.length} files</div>`; tip.classList.add("on"); tip.style.left = Math.min(ev.clientX, innerWidth - tip.offsetWidth - 12) + "px"; tip.style.top = ev.clientY - tip.offsetHeight - 14 + "px"; }
+    });
+    el.addEventListener("pointerup", () => { down = null; });
+    el.addEventListener("pointerleave", () => tip.classList.remove("on"));
+  }
   document.getElementById("now").onclick = () => setSpan(null);
   addEventListener("keydown", (ev) => {
     if (ev.target.closest?.("input")) return;
-    const last = H.commits.length - 1;
-    if (ev.key === "ArrowLeft") { const i = cur ? Math.max(0, cur.a - 1) : last; setSpan(i, i); ticks.children[i]?.scrollIntoView({ inline: "nearest" }); }
-    if (ev.key === "ArrowRight" && cur) { if (cur.b >= last) setSpan(null); else { setSpan(cur.b + 1, cur.b + 1); ticks.children[cur.b]?.scrollIntoView({ inline: "nearest" }); } }
+    const L = cur?.lane || (LANES.c.length ? "c" : "t"), el = laneEl[L], last = LANES[L].length - 1;
+    if (ev.key === "ArrowLeft") { const i = cur ? Math.max(0, cur.a - 1) : last; setSpan(i, i, L); el.children[i]?.scrollIntoView({ inline: "nearest" }); }
+    if (ev.key === "ArrowRight" && cur) { if (cur.b >= last) setSpan(null); else { setSpan(cur.b + 1, cur.b + 1, L); el.children[cur.b]?.scrollIntoView({ inline: "nearest" }); } }
     if (ev.key === "o" && cur) openChanges();
   });
 } else document.getElementById("tl").style.display = "none";
@@ -634,7 +657,7 @@ const diffBox = document.getElementById("diff");
 async function showDiff(path) {
   const info = cur && [...chg.values()][0] && chg.get("f:" + path)?.files.get(path);
   const shas = info ? info.commits : [];
-  const f0 = H.commits.flatMap((c) => c.files.filter((f) => f.p === path && shas.includes(c.h)))[0];
+  const f0 = shas.map((h) => byH.get(h)).flatMap((c) => c.files.filter((f) => f.p === path))[0];
   document.getElementById("diffT").textContent = path;
   const ed = document.getElementById("diffEd"); ed.href = `vscode://file/${encodeURI(H.repoPath + "/" + path)}:${f0?.line || 1}`;
   diffBox.dataset.path = path; diffBox.classList.add("on");
@@ -643,8 +666,8 @@ async function showDiff(path) {
   if (!data) { body.textContent = "The diff isn't available here. Copy the git command, or open the file in your editor."; return; }
   let html = "";
   for (const h of shas) {
-    const c = H.commits.find((x) => x.h === h), patch = data[h]?.[path];
-    html += `<div class="cm">${esc(c.sh)} · ${esc(c.s)}</div>`;
+    const c = byH.get(h), patch = data[h]?.[path];
+    html += `<div class="cm">${c.ra ? `Claude · ${esc(fmtWhen(c.d))}` : esc(c.sh)} · ${esc(c.s)}</div>`;
     if (!patch) { html += `<div class="hk">(not stored: too large, or past the diff cap)</div>`; continue; }
     for (const line of patch.split("\n")) {
       if (/^(diff --git|index |--- |\+\+\+ |similarity|rename |new file|deleted file)/.test(line)) continue;
@@ -657,15 +680,15 @@ async function showDiff(path) {
 document.getElementById("diffX").onclick = () => diffBox.classList.remove("on");
 document.getElementById("diffCp").onclick = async () => {
   const p = diffBox.dataset.path, info = chg?.get("f:" + p)?.files.get(p), shas = info?.commits || [];
-  const sh = (h) => H.commits.find((c) => c.h === h).sh;
-  const cmd = shas.length > 1 ? `git diff ${sh(shas[0])}^ ${sh(shas[shas.length - 1])} -- ${p}` : `git show ${shas.length ? sh(shas[0]) : "HEAD"} -- ${p}`;
+  const first = byH.get(shas[0]), last = byH.get(shas[shas.length - 1]);
+  const cmd = first?.ra ? `git diff ${first.ra} ${last.rb} -- ${p}` : shas.length > 1 ? `git diff ${first.sh}^ ${last.sh} -- ${p}` : `git show ${first ? first.sh : "HEAD"} -- ${p}`;
   try { await navigator.clipboard.writeText(cmd); flash("Copied: " + cmd); } catch { flash(cmd); }
 };
 document.getElementById("diffAsk").onclick = () => { const id = "f:" + diffBox.dataset.path; if (sampler && N.has(id)) { openAsk(id); askChange(id); } else flash("Asking Claude isn't available here."); };
 async function changeContext(id) {
   const v = chg?.get(id); if (!v) return "";
-  const cs = H.commits.slice(cur.a, cur.b + 1).filter((c) => c.files.some((f) => v.files.has(f.p)));
-  let t = "CHANGES IN THIS BOX (selected commits)\n" + cs.map((c) => `- ${c.sh} ${c.s}`).join("\n") + "\nFiles:\n" + [...v.files.values()].map((f) => `- ${f.p} (${f.st}, +${f.add} −${f.del})`).join("\n");
+  const cs = picked().filter((c) => c.files.some((f) => v.files.has(f.p)));
+  let t = `CHANGES IN THIS BOX (selected ${cur.lane === "t" ? "Claude turns; each line is what the person asked" : "commits"})\n` + cs.map((c) => `- ${c.ra ? fmtWhen(c.d) : c.sh} ${c.s}`).join("\n") + "\nFiles:\n" + [...v.files.values()].map((f) => `- ${f.p} (${f.st}, +${f.add} −${f.del})`).join("\n");
   const inBox = (x) => chains.get(x[0])?.includes(id) || chains.get(x[1])?.includes(id);
   const na = span.add.filter(inBox).slice(0, 20), nd = span.del.filter(inBox).slice(0, 20);
   if (na.length) t += "\nNew arrows: " + na.map(([a, b]) => `${pathOf(a)} → ${pathOf(b)}`).join("; ");
@@ -674,7 +697,7 @@ async function changeContext(id) {
   if (data) { let budget = 40000; t += "\nDIFFS"; for (const c of cs) for (const f of v.files.values()) { const p_ = data[c.h]?.[f.p]; if (p_ && budget > 0) { const cut = p_.slice(0, budget); budget -= cut.length; t += `\n[${c.sh}] ${cut}`; } } }
   return t;
 }
-async function askChange(id) { send("What changed in this box in the selected commits, why does it look like it changed, and what could it affect?", "Explain this change", await changeContext(id)); }
+async function askChange(id) { send("What changed in this box in the selected changes, why does it look like it changed, and what could it affect?", "Explain this change", await changeContext(id)); }
 
 // Right-click: ask Claude about a box (when the page may call Claude), or copy a prompt for Claude Code.
 const menu = document.getElementById("menu"), ask = document.getElementById("ask"), askLog = document.getElementById("askLog");
@@ -735,7 +758,8 @@ menu.addEventListener("click", async (ev) => {
   }
   if (act === "diff") { showDiff(N.get(id).path); return; }
   if (act === "tour") {
-    const a = H.commits[cur.a], b = H.commits[cur.b], cmd = cur.a === cur.b ? `/change-tour ${a.sh}` : `/change-tour ${a.sh}^..${b.sh}`;
+    const cs = picked(), a = cs[0], b = cs[cs.length - 1];
+    const cmd = a.ra ? `/change-tour ${a.ra}..${b.rb}` : cur.a === cur.b ? `/change-tour ${a.sh}` : `/change-tour ${a.sh}^..${b.sh}`;
     try { await navigator.clipboard.writeText(cmd); flash("Copied: " + cmd + " (paste it into Claude Code)"); } catch { flash(cmd); }
     return;
   }

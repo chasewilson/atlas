@@ -63,6 +63,13 @@ light up what changed, see arrows that appeared or went away, and open just the 
 `diffs.json` beside the page (capped by `--diff-cap`, off with `--no-diffs`) and load only when someone opens one.
 Publish `diffs.json` together with the page. Files the model excludes (tests, styles) count as "off the map".
 
+**Claude turns:** the plugin's hook (`hooks/hooks.json` → `turn-hook.mjs`) records what each Claude turn changes in
+repos that have `.atlas/model.json`: a snapshot of the working tree when the person sends a prompt and when Claude
+stops, kept as git trees under `refs/atlas/turns/`, with the prompt in `.git/atlas/turns.jsonl` (inside `.git`, so
+never committed or pushed). The build shows them as a second, purple row above the commits, and the hook rebuilds the
+page after any turn that changed files or moved HEAD. Turns that changed nothing are skipped. Publishing still only
+happens when `/atlas` runs.
+
 **Asking Claude:** right-clicking a box offers Explain / How does it connect / What's risky / Ask a question.
 The page sends Claude the map around that box (names, summaries, file paths, connections, columns), not the
 source. For that to work the published artifact must declare the `sample` capability. Declare it before the
