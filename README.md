@@ -28,6 +28,11 @@ in green, removed ones dashed. "Open changes" opens just the boxes needed to sho
 
 ![A range of five commits, one level open](docs/range.png)
 
+**See what Claude did.** With the plugin installed, every Claude turn that changes code becomes a mark on a
+second, purple row above the commits, labelled with what you asked. Pick one (or drag across several) to see what
+Claude touched, including work that isn't committed yet, edits made from the shell, and new arrows. The page
+rebuilds itself after each turn. Your prompts stay inside `.git/atlas/`, so they're never committed or pushed.
+
 **Read the diff when you want it.** Diffs stay hidden until you ask. Double-click a changed file to see its diff,
 then open it in VS Code at the changed line, copy the `git` command, or ask Claude about it.
 

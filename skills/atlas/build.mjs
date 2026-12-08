@@ -360,11 +360,8 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   const n = +(argVal("--commits") || 100), since = argVal("--since");
   const log = git(["log", "--first-parent", "--diff-merges=first-parent", "-M", `-n${n}`, ...(since ? [`--since=${since}`] : []), "--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s", "--numstat", "--summary"]).toString();
   const placeOf = (p) => (owner.has(p) ? fid(p) : (leafRules.find((r) => r.res.some((re) => re.test(p))) || {}).id || null);
-  const commits = [];
-  for (const rec of log.split("\x1e").slice(1)) {
-    const [head, ...rest] = rec.split("\n");
-    const [h, sh, a, d, subj] = head.split("\x1f");
-    const c = { h, sh, a, d, s: subj, files: [], out: 0, edges: { add: [], del: [] } };
+  // Fill c.files from `--numstat --summary` lines; changes outside the map only count.
+  const readChanges = (c, rest) => {
     const created = new Set(), deleted = new Set();
     for (const line of rest) {
       const m = line.match(/^ (create|delete) mode \d+ (.+)$/); if (m) (m[1] === "create" ? created : deleted).add(m[2]);
@@ -379,12 +376,38 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
       if (!node) { c.out++; continue; }
       c.files.push({ p, n: node, add: +m[1] || 0, del: +m[2] || 0, st: created.has(p) ? "A" : deleted.has(p) ? "D" : from ? "R" : "M", ...(from ? { from } : {}) });
     }
+  };
+  const commits = [];
+  for (const rec of log.split("\x1e").slice(1)) {
+    const [head, ...rest] = rec.split("\n");
+    const [h, sh, a, d, subj] = head.split("\x1f");
+    const c = { h, sh, a, d, s: subj, files: [], out: 0, edges: { add: [], del: [] } };
+    Object.defineProperties(c, { base: { value: h + "^" }, head: { value: h } });
+    readChanges(c, rest);
     commits.push(c);
   }
   commits.reverse(); // oldest first, left to right
+  // Claude turns, recorded by the plugin's hook: each is a pair of working-tree snapshots kept under refs/atlas/turns/.
+  // The log lives inside .git (never committed), since it holds what the person asked.
+  const turns = [];
+  const turnLog = path.resolve(repo, git(["rev-parse", "--git-path", "atlas/turns.jsonl"])?.toString().trim() || ".git/atlas/turns.jsonl");
+  if (fs.existsSync(turnLog)) {
+    const sinceT = since ? Date.parse(since) : 0;
+    const recs = fs.readFileSync(turnLog, "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } })
+      .filter((r) => r && r.a && r.b && Date.parse(r.t) >= sinceT).slice(-(+(argVal("--turns") || 200)));
+    for (const r of recs) {
+      const ra = `refs/atlas/turns/${r.id}/a`, rb = `refs/atlas/turns/${r.id}/b`;
+      const out_ = git(["diff", "--numstat", "--summary", "-M", ra, rb]); if (out_ == null) continue;
+      const c = { h: "t-" + r.id, sh: r.id.slice(-6), a: "Claude", d: r.t, s: r.prompt || "(no prompt)", sess: r.session, ra, rb, files: [], out: 0, edges: { add: [], del: [] } };
+      Object.defineProperties(c, { base: { value: ra }, head: { value: rb }, turn: { value: true } });
+      readChanges(c, out_.toString().split("\n"));
+      if (c.files.length || c.out) turns.push(c);
+    }
+  }
+  const all = [...commits, ...turns];
   // arrows before/after, for changed code files only, read in one batch through git cat-file
   const want = [];
-  for (const c of commits) for (const f of c.files) if (LANG[path.extname(f.p)]) { want.push(`${c.h}:${f.p}`, `${c.h}^:${f.from || f.p}`); }
+  for (const c of all) for (const f of c.files) if (LANG[path.extname(f.p)]) { want.push(`${c.head}:${f.p}`, `${c.base}:${f.from || f.p}`); }
   const blobs = new Map();
   if (want.length) {
     const buf = git(["cat-file", "--batch"], want.join("\n") + "\n");
@@ -397,19 +420,19 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
     }
   }
   const nodeOfPath = (p) => placeOf(p);
-  for (const c of commits) for (const f of c.files) {
+  for (const c of all) for (const f of c.files) {
     if (!LANG[path.extname(f.p)]) continue;
     const imp = (t, p) => (t == null ? new Set() : new Set(importsOf[langOf(p)](p, t).local.map(nodeOfPath).filter(Boolean)));
-    const after = imp(blobs.get(`${c.h}:${f.p}`), f.p), before = imp(blobs.get(`${c.h}^:${f.from || f.p}`), f.from || f.p);
+    const after = imp(blobs.get(`${c.head}:${f.p}`), f.p), before = imp(blobs.get(`${c.base}:${f.from || f.p}`), f.from || f.p);
     const me = f.n;
     for (const t of after) if (!before.has(t) && t !== me) c.edges.add.push([me, t]);
     for (const t of before) if (!after.has(t) && t !== me) c.edges.del.push([me, t]);
   }
   // diffs, one git show per commit, capped per file and overall; kept out of the page
   let total = 0; const CAP_FILE = 30000, CAP_ALL = +(argVal("--diff-cap") || 3e6);
-  if (!args.includes("--no-diffs")) for (const c of [...commits].reverse()) {
+  if (!args.includes("--no-diffs")) for (const c of [...turns].reverse().concat([...commits].reverse())) {
     if (total > CAP_ALL || !c.files.length) continue;
-    const out_ = git(["show", "--format=", "--no-color", "-U3", "-M", "--diff-merges=first-parent", c.h]); if (!out_) continue;
+    const out_ = git(c.turn ? ["diff", "--no-color", "-U3", "-M", c.base, c.head] : ["show", "--format=", "--no-color", "-U3", "-M", "--diff-merges=first-parent", c.h]); if (!out_) continue;
     const onMap = new Set(c.files.map((f) => f.p)), per = {};
     for (const chunk of out_.toString().split(/^(?=diff --git )/m)) {
       const m = chunk.match(/^diff --git a\/(.+?) b\/(.+)$/m); if (!m || !onMap.has(m[2])) continue;
@@ -419,7 +442,7 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
     }
     diffs[c.h] = per;
   }
-  history = { repoPath: repo, diffs: Object.keys(diffs).length ? "diffs.json" : null, commits };
+  history = { repoPath: repo, diffs: Object.keys(diffs).length ? "diffs.json" : null, commits, turns };
 }
 
 // 7. The page, and an index of file -> group for tools that map changes onto the map.
@@ -440,7 +463,7 @@ console.log(`${files.length} files (${tables.size ? tables.size + " tables, " : 
 if (unowned.length) console.log("unplaced:\n  " + unowned.join("\n  "));
 if (bare.length) console.log(`no summary (add to "notes"): ${bare.length}\n  ` + bare.join("\n  "));
 if (warnings.length) console.log("warnings:\n  " + warnings.join("\n  "));
-if (history) { const ch = history.commits; console.log(`history: ${ch.length} commits${ch.length ? ` (${ch[0].d.slice(0, 10)} → ${ch[ch.length - 1].d.slice(0, 10)})` : ""}, ${ch.reduce((a, c) => a + c.files.length, 0)} file changes on the map, ${ch.reduce((a, c) => a + c.edges.add.length + c.edges.del.length, 0)} arrow changes, diffs ${history.diffs ? Math.round(fs.statSync(path.join(path.dirname(out), "diffs.json")).size / 1024) + " KB" : "off"}`); }
+if (history) { const ch = history.commits; console.log(`history: ${ch.length} commits${ch.length ? ` (${ch[0].d.slice(0, 10)} → ${ch[ch.length - 1].d.slice(0, 10)})` : ""}, ${ch.reduce((a, c) => a + c.files.length, 0)} file changes on the map, ${ch.reduce((a, c) => a + c.edges.add.length + c.edges.del.length, 0)} arrow changes, ${history.turns.length} Claude turns, diffs ${history.diffs ? Math.round(fs.statSync(path.join(path.dirname(out), "diffs.json")).size / 1024) + " KB" : "off"}`); }
 if (args.includes("--summary")) {
   // connections between groups (files rolled up), strongest first: the check that the grouping tells a true story
   const g = (id) => { let n = nodes.get(id); while (n.kind === "file") n = nodes.get(n.parent); return n.id; };
