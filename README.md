@@ -73,3 +73,7 @@ npx serve /tmp/shelf/.atlas        # then open the atlas.html it lists
 
 You can also open `atlas.html` straight from disk; everything works except diffs, which browsers won't load
 from a local file.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
