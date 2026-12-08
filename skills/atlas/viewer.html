@@ -81,7 +81,7 @@ body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-se
 .k-table .d{bottom:auto;top:9px;background:var(--mint)}
 .e.nw{stroke:var(--acc);stroke-opacity:.95}
 .e.gone{stroke-dasharray:5 5;stroke-opacity:.55}
-#tl{position:fixed;left:16px;bottom:14px;right:250px;z-index:5;display:flex;align-items:flex-end;gap:10px}
+#tl{position:fixed;left:16px;bottom:14px;right:var(--ui-w,330px);z-index:5;display:flex;align-items:flex-end;gap:10px}
 #ticks{flex:1;display:flex;align-items:flex-end;gap:2px;height:40px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-top:4px}
 #ticks button{flex:none;width:7px;border:0;padding:0;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--ink) 28%,transparent);cursor:pointer;min-height:4px}
 #ticks button:hover{background:color-mix(in srgb,var(--ink) 60%,transparent)}
@@ -150,7 +150,7 @@ svg#edges.hide{opacity:0}
 <div id="menu" role="menu"></div>
 <div id="ask" role="dialog" aria-label="Ask about this box"><header><b id="askT"></b><button id="askX" type="button" aria-label="Close">×</button></header><div class="log" id="askLog"></div><form id="askF"><input id="askI" autocomplete="off" placeholder="Ask about this…"><button type="submit">Ask</button></form></div>
 <div id="cap"><b id="capT"></b><span id="capM"></span><button id="openChg" type="button">Open changes</button></div>
-<div id="tl"><div id="ticks" role="toolbar" aria-label="Commits"></div><button id="now" type="button" class="on">Now</button></div>
+<div id="tl"><div id="ticks" role="toolbar" aria-label="Commits"></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
 <div id="diff" role="dialog" aria-label="Diff"><header><b id="diffT"></b><a id="diffEd" href="#" rel="noopener">Open in VS Code</a><button id="diffCp" type="button">Copy git command</button><button id="diffAsk" type="button">Ask</button><button class="x" id="diffX" type="button" aria-label="Close">×</button></header><pre id="diffB"></pre></div>
 <div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
 <script>const DATA=/*__DATA__*/null</script>
@@ -536,6 +536,10 @@ const fitAll = () => { const r = pos.get(D.root); cam = fitTo(r, 30, 1.2); apply
 document.getElementById("fit").onclick = fitAll;
 document.getElementById("reset").onclick = () => { open = new Set([D.root, ...D.open]); sel = null; refresh(); setTimeout(fitAll, 30); };
 document.getElementById("tidy").onclick = () => { placed = {}; save(); pos = place(); renderNodes(); renderEdges(); };
+// Keep the timeline clear of the buttons on the right, whatever their width.
+const uiBox = document.getElementById("ui");
+const fitTl = () => document.documentElement.style.setProperty("--ui-w", uiBox.offsetWidth + 32 + "px");
+new ResizeObserver(fitTl).observe(uiBox); fitTl();
 const zoomMid = (f) => zoomAt(innerWidth / 2, innerHeight / 2, f);
 document.getElementById("zin").onclick = () => zoomMid(1.25);
 document.getElementById("zout").onclick = () => zoomMid(0.8);
