@@ -134,6 +134,8 @@ svg#edges.hide{opacity:0}
 #ui{position:fixed;right:16px;bottom:16px;display:flex;gap:8px;z-index:5}
 #ui button{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
 #ui button:hover{border-color:var(--line)}
+#zin,#zout{min-width:40px;padding:0!important;font-size:20px!important}
+#zin{margin-right:6px}
 #ui button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #hint{position:fixed;left:16px;bottom:22px;color:var(--mute);font-size:13px;z-index:5;transition:opacity .4s}
 #load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute)}
@@ -144,13 +146,13 @@ svg#edges.hide{opacity:0}
 <div id="load">Laying out…</div>
 <div id="stage"><div id="world"><svg id="edges"></svg></div></div>
 <div id="tip"></div>
-<div id="hint">Double-click a box to open it. Drag to move. Right-click to ask. Pick a commit below to see what changed.</div>
+<div id="hint">Double-click a box to open it. Drag to move. Scroll or +/− to zoom. Right-click to ask. Pick a commit below to see what changed.</div>
 <div id="menu" role="menu"></div>
 <div id="ask" role="dialog" aria-label="Ask about this box"><header><b id="askT"></b><button id="askX" type="button" aria-label="Close">×</button></header><div class="log" id="askLog"></div><form id="askF"><input id="askI" autocomplete="off" placeholder="Ask about this…"><button type="submit">Ask</button></form></div>
 <div id="cap"><b id="capT"></b><span id="capM"></span><button id="openChg" type="button">Open changes</button></div>
 <div id="tl"><div id="ticks" role="toolbar" aria-label="Commits"></div><button id="now" type="button" class="on">Now</button></div>
 <div id="diff" role="dialog" aria-label="Diff"><header><b id="diffT"></b><a id="diffEd" href="#" rel="noopener">Open in VS Code</a><button id="diffCp" type="button">Copy git command</button><button id="diffAsk" type="button">Ask</button><button class="x" id="diffX" type="button" aria-label="Close">×</button></header><pre id="diffB"></pre></div>
-<div id="ui"><button id="fit" type="button">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
+<div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
 <script>const DATA=/*__DATA__*/null</script>
 <script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
 <script>
@@ -494,9 +496,16 @@ function zoomAt(px, py, f) {
   const k = Math.max(0.12, Math.min(2.5, cam.k * f)); f = k / cam.k;
   cam.x = px - (px - cam.x) * f; cam.y = py - (py - cam.y) * f; cam.k = k; applyCam(false);
 }
+let lastPad = -1e9;
 stage.addEventListener("wheel", (ev) => {
   ev.preventDefault(); clearTimeout(tipTimer); tipFor = null; tip.classList.remove("on");
-  if (ev.ctrlKey || ev.metaKey) zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.0022)));
+  // A mouse wheel zooms; a trackpad pans with two fingers and zooms by pinching (which arrives as ctrl+wheel).
+  // Mouse wheels send whole steps (lines, or ±50+ pixels with no sideways part); trackpads send small, fractional,
+  // often sideways deltas. A trackpad fling can end in big steps, so stay in trackpad mode briefly after one.
+  const now = performance.now(), padLike = ev.deltaMode === 0 && (ev.deltaX !== 0 || !Number.isInteger(ev.deltaY) || Math.abs(ev.deltaY) < 50);
+  if (padLike) lastPad = now;
+  if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey) { cam.x -= ev.deltaY || ev.deltaX; applyCam(false); }
+  else if (ev.ctrlKey || ev.metaKey || (!padLike && now - lastPad > 400)) zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.0022)));
   else { cam.x -= ev.deltaX; cam.y -= ev.deltaY; applyCam(false); }
 }, { passive: false });
 
@@ -527,7 +536,16 @@ const fitAll = () => { const r = pos.get(D.root); cam = fitTo(r, 30, 1.2); apply
 document.getElementById("fit").onclick = fitAll;
 document.getElementById("reset").onclick = () => { open = new Set([D.root, ...D.open]); sel = null; refresh(); setTimeout(fitAll, 30); };
 document.getElementById("tidy").onclick = () => { placed = {}; save(); pos = place(); renderNodes(); renderEdges(); };
-addEventListener("keydown", (ev) => { if (ev.key === "Escape") { sel = null; paintSelection(); } if (ev.key === "f" && !ev.metaKey) fitAll(); });
+const zoomMid = (f) => zoomAt(innerWidth / 2, innerHeight / 2, f);
+document.getElementById("zin").onclick = () => zoomMid(1.25);
+document.getElementById("zout").onclick = () => zoomMid(0.8);
+addEventListener("keydown", (ev) => {
+  if (ev.target.closest?.("input,textarea")) return;
+  if (ev.key === "Escape") { sel = null; paintSelection(); }
+  if ((ev.key === "f" || ev.key === "0") && !ev.metaKey && !ev.ctrlKey) fitAll();
+  if ((ev.key === "+" || ev.key === "=") && !ev.metaKey && !ev.ctrlKey) zoomMid(1.25);
+  if ((ev.key === "-" || ev.key === "_") && !ev.metaKey && !ev.ctrlKey) zoomMid(0.8);
+});
 
 // History: pick a commit (or drag across a range) to light up what changed.
 const H = D.history, ticks = document.getElementById("ticks");
