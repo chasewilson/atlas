@@ -1,0 +1,38 @@
+allowed_authors: [papapitufo, robimoller]
+notify: [papapitufo]
+intake: new
+
+base_branch: main
+auto_merge_allowed: true           # only used when a ticket asks for auto-merge
+plan_approval_sizes: [L]
+max_fix_rounds: 3
+
+models:
+  triage: claude-sonnet-5-5
+  plan: claude-opus-5-5
+  implement: claude-opus-5-5
+  review: claude-opus-5-5
+
+setup: { node: '24' }
+
+allow_commands:
+  - "bash test/smoke.sh:*"
+  - "node --check:*"
+  - "node --test:*"
+  - "node skills/atlas/build.mjs:*"
+
+verify:
+  - name: smoke build
+    run: bash test/smoke.sh
+  - name: unit tests
+    run: if ls test/*.test.mjs >/dev/null 2>&1; then node --test test/; else echo "no unit tests yet"; fi
+
+notes: |
+  - Atlas is a PUBLIC Claude Code plugin. Nothing private goes into code, comments, commits or PR text.
+  - The skill lives in skills/atlas: SKILL.md (the instructions Claude follows when a user runs /atlas), build.mjs
+    (scans a repo and builds the page; plain Node, no dependencies), viewer.html (the interactive page). demo/ holds
+    scripts that make the README images.
+  - No package.json and no npm dependencies. Keep it that way: Node built-ins only.
+  - Tests: test/smoke.sh builds an atlas of this repo. Add unit tests as test/*.test.mjs with node:test
+    (run with `node --test test/`). Bugs with a repro in the issue should get a test that reproduces them.
+  - If behaviour visible to users changes, update README.md and SKILL.md to match.
