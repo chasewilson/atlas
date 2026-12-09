@@ -25,7 +25,7 @@ verify:
   - name: smoke build
     run: bash test/smoke.sh
   - name: unit tests
-    run: if ls test/*.test.mjs >/dev/null 2>&1; then node --test test/; else echo "no unit tests yet"; fi
+    run: if ls test/*.test.mjs >/dev/null 2>&1; then node --test test/*.test.mjs; else echo "no unit tests yet"; fi
 
 notes: |
   - Atlas is a PUBLIC Claude Code plugin. Nothing private goes into code, comments, commits or PR text.
@@ -34,5 +34,5 @@ notes: |
     scripts that make the README images.
   - No package.json and no npm dependencies. Keep it that way: Node built-ins only.
   - Tests: test/smoke.sh builds an atlas of this repo. Add unit tests as test/*.test.mjs with node:test
-    (run with `node --test test/`). Bugs with a repro in the issue should get a test that reproduces them.
+    (run with `node --test test/*.test.mjs`). Bugs with a repro in the issue should get a test that reproduces them.
   - If behaviour visible to users changes, update README.md and SKILL.md to match.
