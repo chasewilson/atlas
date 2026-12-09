@@ -86,6 +86,7 @@ Hand-placed positions live in the viewer's browser storage. Rebuilding never mov
   "framework": "next",                 // optional: Next.js route summaries and client /api calls
   "exclude": ["test/**", "scripts/**"], // globs; node_modules, build, dist, target… are always skipped
   "open": ["world"],                   // keep as is: the page starts at the top level
+  "theme": "auto",                     // optional default: auto | light | dark | pastel | blueprint | neon (readers can switch)
   "root": { "id": "world", "kind": "world", "name": "Shelf", "children": [
     { "id": "members", "kind": "actor", "name": "Members", "summary": "People borrowing and lending books" },
     { "id": "shelf", "kind": "system", "name": "Shelf", "summary": "Neighbours lend each other books", "children": [

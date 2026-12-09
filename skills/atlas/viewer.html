@@ -14,7 +14,26 @@
    TYPE Space Grotesk for names, Inter for the one-line summaries
    LAYOUT full-screen canvas; two small buttons bottom right; hover card follows the pointer */
 :root{color-scheme:light dark;--ai:light-dark(#6d3fe0,#b69cff);--acc:light-dark(#0a8f4e,#5fe3a1);--bg:light-dark(#ffffff,#0a0a0a);--ink:light-dark(#0b0b10,#f2f2f2);--mute:light-dark(#5d5d66,#a2a2aa);--line:light-dark(#0b0b10,#f2f2f2);--mint:light-dark(#b8f5d0,#1f5a3c);--tint:light-dark(#0b0b10,#ffffff);--card:light-dark(#ffffff,#141414)}
+:root{--rm:light-dark(#d1343a,#ff6b6f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Pastel: cream paper, soft ink, each area of the app gets its own soft colour (--band, set per box) */
+:root[data-theme=pastel]{color-scheme:light;--bg:#fbf7f1;--card:#fffdf9;--ink:#3b3446;--line:#6e6480;--mute:#867d93;--tint:#6e6480;--mint:#d3efdf;--acc:#178a5c;--ai:#7b56d8;--rm:#d4475c;
+  --b0:#fbd8e0;--b1:#d5e7fb;--b2:#fde2c6;--b3:#e5dbfa;--b4:#d2efdc;--b5:#faefbd;--b6:#d3eef0;--b7:#f6d9f0}
+[data-theme=pastel] .n:not(.k-file):not(.k-table):not(.k-datastore){background:var(--band,var(--card));border-color:color-mix(in srgb,var(--line) 40%,var(--band,transparent))}
+[data-theme=pastel] .n.open:not(.k-file):not(.k-table):not(.k-datastore){background:color-mix(in srgb,var(--band,var(--card)) 38%,var(--bg))}
+[data-theme=pastel] .k-file{background:color-mix(in srgb,var(--band,var(--card)) 35%,#fff)}
+[data-theme=pastel] .n.can{box-shadow:4px 4px 0 -1px var(--bg),4px 4px 0 0 color-mix(in srgb,var(--line) 35%,transparent)}
+/* Blueprint: navy paper, pale lines, yellow for what changed */
+:root[data-theme=blueprint]{color-scheme:dark;--bg:#0f2b4c;--card:#123358;--ink:#eaf2ff;--line:#b9d3f4;--mute:#93b3d9;--tint:#cfe2ff;--mint:#1b4f6e;--acc:#ffd166;--ai:#ff9ad5;--rm:#ff7a7a}
+[data-theme=blueprint] body{background-image:linear-gradient(rgb(185 211 244/.07) 1px,transparent 1px),linear-gradient(90deg,rgb(185 211 244/.07) 1px,transparent 1px);background-size:24px 24px}
+[data-theme=blueprint] .n b{font-family:ui-monospace,Menlo,monospace;letter-spacing:-.02em}
+/* Neon: night purple, glowing mint and pink */
+:root[data-theme=neon]{color-scheme:dark;--bg:#0b0716;--card:#150d29;--ink:#f3ebff;--line:#b48cff;--mute:#a796c8;--tint:#d9c4ff;--mint:#123a35;--acc:#2ef2b4;--ai:#ff4fd8;--rm:#ff5577}
+[data-theme=neon] .k-system,[data-theme=neon] .k-container{box-shadow:0 0 14px -4px color-mix(in srgb,var(--line) 70%,transparent)}
+[data-theme=neon] .k-system.open,[data-theme=neon] .k-container.open{box-shadow:0 0 22px -8px color-mix(in srgb,var(--line) 60%,transparent)}
+[data-theme=neon] .e.nw,[data-theme=neon] .e.hot{filter:drop-shadow(0 0 3px var(--acc))}
+#theme{font:500 14px Inter,sans-serif;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
+#theme:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
@@ -118,7 +137,7 @@ body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-se
 #diff pre{margin:0;overflow:auto;flex:1;font:12px/1.5 ui-monospace,Menlo,monospace;padding:8px 0}
 #diff pre div{padding:0 14px;white-space:pre}
 #diff .ad{background:color-mix(in srgb,var(--acc) 16%,transparent)}
-#diff .rm{background:color-mix(in srgb,#e5484d 14%,transparent)}
+#diff .rm{background:color-mix(in srgb,var(--rm) 14%,transparent)}
 #diff .hk{color:var(--mute);margin-top:6px}
 #diff .cm{font:600 12px Inter,sans-serif;padding:10px 14px 2px;color:var(--mute)}
 .n.sel{outline:2.5px solid var(--ink);outline-offset:2px}
@@ -164,7 +183,7 @@ svg#edges.hide{opacity:0}
 <div id="cap"><b id="capT"></b><span id="capM"></span><button id="openChg" type="button">Open changes</button></div>
 <div id="tl"><div id="lanes"><div class="lane" id="laneT"><span class="lbl">Claude</span><div id="tticks" class="ticks t" role="toolbar" aria-label="Claude turns"></div></div><div class="lane" id="laneC"><span class="lbl">Commits</span><div id="ticks" class="ticks" role="toolbar" aria-label="Commits"></div></div></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
 <div id="diff" role="dialog" aria-label="Diff"><header><b id="diffT"></b><a id="diffEd" href="#" rel="noopener">Open in VS Code</a><button id="diffCp" type="button">Copy git command</button><button id="diffAsk" type="button">Ask</button><button class="x" id="diffX" type="button" aria-label="Close">×</button></header><pre id="diffB"></pre></div>
-<div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
+<div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><select id="theme" aria-label="Colour theme" title="Colour theme (T)"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option><option value="pastel">Pastel</option><option value="blueprint">Blueprint</option><option value="neon">Neon</option></select><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
 <script>const DATA=/*__DATA__*/null</script>
 <script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
 <script>
@@ -186,6 +205,8 @@ const isOpen = (id) => open.has(id) && canOpen(id);
 const visible = (id) => chains.get(id).slice(0, -1).every(isOpen);
 // The box an edge end is drawn at: the first closed box on the way down to it.
 const rep = (id) => { for (const a of chains.get(id)) if (!isOpen(a)) return a; return id; };
+const BANDS = 8, bandOf = new Map();
+for (const n of D.nodes) { const c = chains.get(n.id), k = c[Math.min(3, c.length - 1)]; if (!bandOf.has(k)) bandOf.set(k, bandOf.size % BANDS); bandOf.set(n.id, bandOf.get(k)); }
 const zone = (id) => chains.get(id)[Math.min(2, chains.get(id).length - 1)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const kilo = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
@@ -307,6 +328,7 @@ function renderNodes() {
     el.style.setProperty("--heat", cg ? Math.min(1, Math.log10(1 + cg.add + cg.del) / Math.log10(1 + chgMax)).toFixed(2) : 0);
     el.className = `n k-${n.kind}${cg ? " chg" : ""}${cg?.added ? " added" : ""}${isOpen(id) ? " open" : ""}${canOpen(id) && !isOpen(id) ? " can" : ""}${fresh ? " new" : ""}${sel === id ? " sel" : ""}`;
     el.style.zIndex = chains.get(id).length;
+    if (fresh) el.style.setProperty("--band", `var(--b${bandOf.get(id)})`);
     el.innerHTML = nodeHTML(n);
     const go = () => Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
     if (fresh) { void el.offsetWidth; requestAnimationFrame(() => { go(); el.classList.remove("new"); }); } else go();
@@ -556,12 +578,23 @@ const zoomMid = (f) => zoomAt(innerWidth / 2, innerHeight / 2, f);
 document.getElementById("zin").onclick = () => zoomMid(1.25);
 document.getElementById("zout").onclick = () => zoomMid(0.8);
 addEventListener("keydown", (ev) => {
-  if (ev.target.closest?.("input,textarea")) return;
+  if (ev.target.closest?.("input,textarea,select")) return;
   if (ev.key === "Escape") { sel = null; paintSelection(); }
+  if ((ev.key === "t" || ev.key === "T") && !ev.metaKey && !ev.ctrlKey && !ev.altKey) setTheme(THEMES[(THEMES.indexOf(themeSel.value) + 1) % THEMES.length]);
   if ((ev.key === "f" || ev.key === "0") && !ev.metaKey && !ev.ctrlKey) fitAll();
   if ((ev.key === "+" || ev.key === "=") && !ev.metaKey && !ev.ctrlKey) zoomMid(1.25);
   if ((ev.key === "-" || ev.key === "_") && !ev.metaKey && !ev.ctrlKey) zoomMid(0.8);
 });
+// Colour themes. Auto follows the system's light/dark; the choice is shared by every atlas on this browser.
+const themeSel = document.getElementById("theme"), THEMES = [...themeSel.options].map((o) => o.value);
+function setTheme(t) {
+  if (!THEMES.includes(t)) t = "auto";
+  themeSel.value = t;
+  t === "auto" ? delete document.documentElement.dataset.theme : (document.documentElement.dataset.theme = t);
+  try { localStorage.setItem("atlas:theme", t); } catch {}
+}
+try { setTheme(localStorage.getItem("atlas:theme") || D.theme || "auto"); } catch { setTheme(D.theme || "auto"); }
+themeSel.onchange = () => { setTheme(themeSel.value); themeSel.blur(); };
 
 // History: pick a commit (or drag across a range) to light up what changed.
 // Two rows: commits, and Claude turns (recorded by the plugin's hook). A selection lives in one row.
@@ -631,7 +664,7 @@ if (LANES.c.length || LANES.t.length) {
   }
   document.getElementById("now").onclick = () => setSpan(null);
   addEventListener("keydown", (ev) => {
-    if (ev.target.closest?.("input")) return;
+    if (ev.target.closest?.("input,select")) return;
     const L = cur?.lane || (LANES.c.length ? "c" : "t"), el = laneEl[L], last = LANES[L].length - 1;
     if (ev.key === "ArrowLeft") { const i = cur ? Math.max(0, cur.a - 1) : last; setSpan(i, i, L); el.children[i]?.scrollIntoView({ inline: "nearest" }); }
     if (ev.key === "ArrowRight" && cur) { if (cur.b >= last) setSpan(null); else { setSpan(cur.b + 1, cur.b + 1, L); el.children[cur.b]?.scrollIntoView({ inline: "nearest" }); } }
