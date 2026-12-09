@@ -11,7 +11,8 @@ box in place, arrows attach to the deepest open box, and arrows leaving an open 
 its border. Hovering shows one line. Your job is the **meaning**. The builder works out the **facts**.
 
 Files in this skill's folder (the base directory shown when this skill loads):
-- `build.mjs`: scans the repo (JS/TS, Java/Kotlin, Python), places every file in your groups, derives arrows
+- `build.mjs`: scans the repo (JS/TS, Java/Kotlin, Python, and Apex classes/triggers and Lightning Web
+  Components for Salesforce DX), places every file in your groups, derives arrows
   from real imports, detects outside services, and writes `atlas.html` + `index.json` beside the model.
 - `viewer.html`: the page. **Don't restyle or edit it** for a single repo.
 - `examples/shelf.json`: a complete model of a made-up Next.js app (website, admin, server, database,
@@ -113,5 +114,11 @@ Kinds: `world` (the canvas), `actor`, `system`, `container`, `group` (default be
 `outside`, `external`. Files are added automatically. Java/Kotlin package globs use dots:
 `"packages": ["software.amazon.awssdk.*"]`. A datastore with no files of its own can use `detect` (for example
 `"text": "JpaRepository<"`).
+
+**Salesforce DX:** each package directory in `sfdx-project.json` (`force-app`, `2gp-packages/<name>`, …) is one
+Apex namespace. A class links to the classes in its own namespace whose names it uses. LWC `c/…` and
+`@salesforce/apex/…` imports become arrows to the component or Apex class. Good `exclude` entries:
+`"**/staticresources/**"`, `"**/__tests__/**"`, `"**/*Test.cls"`. Named Credentials are outside services:
+`"detect": { "text": "callout:MyCredential" }`.
 
 **Secrets:** never put a secret value in the model or notes. Name env vars by key only, if at all.

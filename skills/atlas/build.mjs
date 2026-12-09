@@ -21,7 +21,10 @@ const outArg = args.indexOf("--out");
 const out = outArg > -1 ? path.resolve(args[outArg + 1]) : path.join(modelDir, "atlas.html");
 
 const globRe = (g) => new RegExp("^" + g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$");
-const LANG = { ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".java": "jvm", ".kt": "jvm", ".py": "py" };
+const LANG = { ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".java": "jvm", ".kt": "jvm", ".cls": "jvm", ".trigger": "jvm", ".py": "py" };
+// Salesforce Apex reads like Java. .cls is also LaTeX's class file, so Apex only counts inside classes/ (and triggers/).
+const APEX_DIR = { ".cls": "classes", ".trigger": "triggers" };
+const isApex = (f) => { const d = APEX_DIR[path.extname(f)]; return !!d && f.split("/").slice(0, -1).includes(d); };
 const exts = model.extensions || Object.keys(LANG);
 const SKIP = ["node_modules", "dist", "build", "target", "out", ".next", "coverage", "__pycache__", "venv", ".venv", "site-packages", "vendor", "Pods", ".gradle"];
 const exclude = (model.exclude || []).map(globRe);
@@ -33,12 +36,12 @@ const files = [];
     const rel = dir ? `${dir}/${e.name}` : e.name;
     if (e.name.startsWith(".") || SKIP.includes(e.name) || exclude.some((r) => r.test(rel) || r.test(rel + "/"))) continue;
     if (e.isDirectory()) walk(rel);
-    else if (exts.includes(path.extname(e.name)) && !e.name.endsWith(".d.ts")) files.push(rel);
+    else if (exts.includes(path.extname(e.name)) && !e.name.endsWith(".d.ts") && (!APEX_DIR[path.extname(e.name)] || isApex(rel))) files.push(rel);
   }
 })("");
 const fileSet = new Set(files);
 const src = new Map(files.map((f) => [f, fs.readFileSync(path.join(repo, f), "utf8")]));
-const langOf = (f) => LANG[path.extname(f)];
+const langOf = (f) => (APEX_DIR[path.extname(f)] && !isApex(f) ? undefined : LANG[path.extname(f)]);
 
 // 2. Nodes from the model tree; leaf groups own files by glob (first match in tree order wins)
 const nodes = new Map();
@@ -66,10 +69,33 @@ try {
   const base = ts.compilerOptions?.baseUrl || ".";
   for (const [k, v] of Object.entries(ts.compilerOptions?.paths || {})) aliases.push([k.replace(/\*$/, ""), path.posix.join(base, String(v[0]).replace(/\*$/, "")).replace(/^\.\//, "").replace(/^\.$/, "")]);
 } catch {}
+// Salesforce DX: each package directory in sfdx-project.json is one Apex namespace (force-app, 2gp-packages/<name>, …).
+let sfdxDirs = [];
+try {
+  sfdxDirs = JSON.parse(fs.readFileSync(path.join(repo, "sfdx-project.json"), "utf8")).packageDirectories.map((d) => String(d.path).replace(/^\.\//, "").replace(/\/+$/, "")).filter(Boolean).sort((a, b) => b.length - a.length);
+} catch {}
+const sfdxRootOf = (f) => sfdxDirs.find((d) => f.startsWith(d + "/")) ?? (f.match(/^(?:(.*?)\/)?main\/default\//) || [])[1] ?? "";
+const pickRoot = (list, f) => list && (list.find((x) => x.root === sfdxRootOf(f)) || list[0]).f;
+const lwc = new Map(), apexClasses = new Map(); // component name / lowercased class name -> [{ f, root }]
+for (const f of files) {
+  const m = f.match(/(?:^|\/)lwc\/([^/]+)\/([^/]+)\.(?:js|ts)$/);
+  if (m && m[1] === m[2]) (lwc.get(m[1]) || lwc.set(m[1], []).get(m[1])).push({ f, root: sfdxRootOf(f) });
+  if (isApex(f) && f.endsWith(".cls")) { const k = path.basename(f, ".cls").toLowerCase(); (apexClasses.get(k) || apexClasses.set(k, []).get(k)).push({ f, root: sfdxRootOf(f) }); }
+}
+// LWC: "c/fooBar" -> lwc/fooBar/fooBar.js, "@salesforce/apex/[ns.]Class.method" -> Class.cls. Same package root first.
+function lwcImport(f, s) {
+  let m = s.match(/^c\/(\w+)$/);
+  if (m) return pickRoot(lwc.get(m[1]), f);
+  m = s.match(/^@salesforce\/apex\/([\w.]+)$/);
+  if (m) { const p = m[1].split("."); return pickRoot(apexClasses.get((p.length > 2 ? p[1] : p[0]).toLowerCase()), f); }
+  return null;
+}
 function jsImports(f, text) {
   const specs = [...text.matchAll(/(?:^|\n)\s*(?:import|export)(?!\s+type\b)[^'"`;]*?from\s*['"]([^'"]+)['"]/g), ...text.matchAll(/(?:import|require)\(\s*['"]([^'"]+)['"]\s*\)/g), ...text.matchAll(/(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
   const local = [], external = [];
   for (const s of specs) {
+    const sf = lwcImport(f, s);
+    if (sf) { local.push(sf); continue; }
     let base = null;
     if (s.startsWith(".")) base = path.posix.normalize(path.posix.join(path.posix.dirname(f), s));
     else for (const [a, to] of aliases) if (s.startsWith(a)) { base = path.posix.normalize((to ? to + "/" : "") + s.slice(a.length)); break; }
@@ -80,16 +106,21 @@ function jsImports(f, text) {
   return { local, external };
 }
 // Java/Kotlin: package + class name index; explicit imports, wildcard imports, and same-package references.
+// Apex has no package or import lines: its package is the SFDX root, names are case-insensitive, and triggers
+// are left out of the index (nothing refers to a trigger by name).
+const jvmPkgOf = (f, text) => (isApex(f) ? "apex:" + sfdxRootOf(f) : (text.match(/^\s*package\s+([\w.]+)/m) || [])[1] || "");
 const jvm = new Map(), byPkg = new Map();
 for (const f of files) if (langOf(f) === "jvm") {
-  const pkg = (src.get(f).match(/^\s*package\s+([\w.]+)/m) || [])[1] || "";
-  const cls = path.basename(f).replace(/\.(java|kt)$/, "");
-  jvm.set(pkg ? `${pkg}.${cls}` : cls, f);
+  if (f.endsWith(".trigger")) continue;
+  const pkg = jvmPkgOf(f, src.get(f));
+  let cls = path.basename(f).replace(/\.(java|kt|cls)$/, "");
+  if (isApex(f)) cls = cls.toLowerCase();
+  else jvm.set(pkg ? `${pkg}.${cls}` : cls, f);
   (byPkg.get(pkg) || byPkg.set(pkg, []).get(pkg)).push({ f, cls });
 }
 function jvmImports(f, text) {
   const local = new Set(), external = [];
-  const pkg = (text.match(/^\s*package\s+([\w.]+)/m) || [])[1] || "";
+  const pkg = jvmPkgOf(f, text);
   const scan = new Set([pkg]);
   for (const m of text.matchAll(/^\s*import\s+(?:static\s+)?([\w.]+?)(\.\*)?\s*;?\s*$/gm)) {
     if (m[2]) { if (byPkg.has(m[1])) scan.add(m[1]); else external.push(m[1]); continue; }
@@ -97,8 +128,10 @@ function jvmImports(f, text) {
     while (parts.length && !(hit = jvm.get(parts.join(".")))) parts = parts.slice(0, -1);
     if (hit) local.add(hit); else external.push(m[1]);
   }
-  const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
-  for (const p of scan) for (const { f: g, cls } of byPkg.get(p) || []) if (g !== f && new RegExp(`\\b${cls}\\b`).test(code)) local.add(g);
+  // one set of words per file (\w+ splits exactly where \b would), not a regex per class: Apex namespaces get big
+  const code = isApex(f) ? text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\\n])*'/g, " ").toLowerCase() : text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+  const words = new Set(code.match(/\w+/g));
+  for (const p of scan) for (const { f: g, cls } of byPkg.get(p) || []) if (g !== f && words.has(cls)) local.add(g);
   return { local: [...local], external };
 }
 // Python: module index from file paths (with or without a leading src/), absolute and relative imports.
@@ -407,7 +440,7 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   const all = [...commits, ...turns];
   // arrows before/after, for changed code files only, read in one batch through git cat-file
   const want = [];
-  for (const c of all) for (const f of c.files) if (LANG[path.extname(f.p)]) { want.push(`${c.head}:${f.p}`, `${c.base}:${f.from || f.p}`); }
+  for (const c of all) for (const f of c.files) if (langOf(f.p)) { want.push(`${c.head}:${f.p}`, `${c.base}:${f.from || f.p}`); }
   const blobs = new Map();
   if (want.length) {
     const buf = git(["cat-file", "--batch"], want.join("\n") + "\n");
@@ -421,7 +454,7 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   }
   const nodeOfPath = (p) => placeOf(p);
   for (const c of all) for (const f of c.files) {
-    if (!LANG[path.extname(f.p)]) continue;
+    if (!langOf(f.p)) continue;
     const imp = (t, p) => (t == null ? new Set() : new Set(importsOf[langOf(p)](p, t).local.map(nodeOfPath).filter(Boolean)));
     const after = imp(blobs.get(`${c.head}:${f.p}`), f.p), before = imp(blobs.get(`${c.base}:${f.from || f.p}`), f.from || f.p);
     const me = f.n;
