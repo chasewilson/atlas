@@ -108,6 +108,23 @@ npx serve /tmp/shelf/.atlas        # then open the atlas.html it lists
 You can also open `atlas.html` straight from disk; everything works except diffs, which browsers won't load
 from a local file.
 
+## Updating
+
+Inside Claude Code, open `/plugin` and update Atlas there. From a terminal:
+
+```
+claude plugin marketplace update atlas
+claude plugin update atlas@atlas
+```
+
+Then start a new session. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+
+## Releasing
+
+1. Raise `version` in `.claude-plugin/plugin.json`. Without this, people who already installed Atlas won't get the changes.
+2. Add an entry to `CHANGELOG.md`.
+3. Commit, then tag and push: `git tag v0.3.0 && git push origin main v0.3.0`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
