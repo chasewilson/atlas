@@ -51,6 +51,35 @@ Claude artifact (`/atlas` does this for you); anywhere else, "Copy for Claude Co
 
 Then run `/atlas` in any repo (JS/TS, Java/Kotlin, Python). Run it again later to refresh the map and history.
 
+Installing the plugin also turns on the Claude row. Start a new session afterwards, because hooks load when a
+session starts. From then on, each turn that changes code in a repo with an atlas (`.atlas/model.json`) is
+recorded, and the local `atlas.html` rebuilds itself. Repos without an atlas are ignored. To update the
+published copy, run `/atlas` again.
+
+**From a local clone.** Point Claude Code at the folder instead:
+
+```
+git clone https://github.com/papapitufo/atlas ~/atlas
+/plugin marketplace add ~/atlas
+/plugin install atlas@atlas
+```
+
+**Skill only, without the plugin.** You can link `skills/atlas` into `~/.claude/skills/atlas` instead. You get
+`/atlas` but no hooks, so add them yourself with `/hooks`, or in `~/.claude/settings.json`:
+
+```json
+"hooks": {
+  "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/atlas/skills/atlas/turn-hook.mjs start" }] }],
+  "Stop":             [{ "hooks": [{ "type": "command", "command": "node ~/atlas/skills/atlas/turn-hook.mjs stop" }] }]
+}
+```
+
+Don't install both the plugin and the linked skill, or `/atlas` will show up twice.
+
+**What gets stored.** Snapshots are git trees under `refs/atlas/turns/`, and the log is `.git/atlas/turns.jsonl`.
+Neither is pushed, and your branch, staged files and stash are never touched. To clear them:
+`rm -r .git/atlas && git for-each-ref --format='%(refname)' refs/atlas | xargs -n1 git update-ref -d`.
+
 ## How it works
 
 - Claude writes `<repo>/.atlas/model.json`: the **meaning**. Boxes, 1–3 word names, ≤10-word summaries,
