@@ -31,13 +31,16 @@ const repo = {
   [`${FA}/classes/AccountService.cls`]: "public class AccountService { public static List<Account> load() { return null; } }",
   [`${FA}/classes/AccountController.cls`]: [
     "public with sharing class AccountController {",
-    "  // InvoiceService would be nice here",
+    "  // InvoiceService would be nice here; so would AuditLog",
+    "  /* AuditLog.write(this); */",
     "  @AuraEnabled public static Object getAccounts() {",
     "    String s = 'InvoiceService';",
+    "    String t = 'it\\'s AuditLog';",
     "    return accountService.load();",
     "  }",
     "}",
   ].join("\n"),
+  [`${FA}/classes/AuditLog.cls`]: "public class AuditLog { public static void write(Object o) {} }",
   [`${FA}/triggers/AccountTrigger.trigger`]: "trigger AccountTrigger on Account (before insert) { AccountService.load(); }",
   [`${FA}/lwc/accountList/accountList.js`]: [
     "import { LightningElement, wire } from 'lwc';",
@@ -62,9 +65,15 @@ test("Apex classes link case-insensitively to classes in their own package root"
   assert.ok(edges.has(`${FA}/classes/AccountController.cls -> ${FA}/classes/AccountService.cls`), [...edges].join("\n"));
 });
 
-test("Apex package roots stay apart, and comments and strings are not references", () => {
+test("Apex package roots stay apart", () => {
   assert.ok(!edges.has(`${FA}/classes/AccountController.cls -> ${BL}/classes/AccountService.cls`));
   assert.ok(!edges.has(`${FA}/classes/AccountController.cls -> ${BL}/classes/InvoiceService.cls`));
+});
+
+test("Apex comments and strings are not references", () => {
+  // AuditLog is in the same root, so only the comment/string stripping keeps this edge out.
+  assert.ok(nodes.has(`f:${FA}/classes/AuditLog.cls`));
+  assert.ok(!edges.has(`${FA}/classes/AccountController.cls -> ${FA}/classes/AuditLog.cls`), [...edges].join("\n"));
 });
 
 test("triggers are scanned but never a target", () => {
