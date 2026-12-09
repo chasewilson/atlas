@@ -60,17 +60,11 @@ for (const f of files) {
 
 // 3. Imports, per language. Each returns { local: [file], external: [package-ish name] }.
 // JS/TS: relative paths and tsconfig "paths" aliases (default "@/" -> repo root).
-// An alias key ending in "*" matches a prefix, any other key only itself; the longest key wins.
-const aliases = [{ key: "@/", wild: true, pre: "", post: "" }];
+const aliases = [["@/", ""]];
 try {
-  // Comments are stripped outside strings only: path keys such as "@app/*" hold "/*".
-  const ts = JSON.parse(fs.readFileSync(path.join(repo, "tsconfig.json"), "utf8").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? "").replace(/,(\s*[}\]])/g, "$1"));
+  const ts = JSON.parse(fs.readFileSync(path.join(repo, "tsconfig.json"), "utf8").replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "").replace(/,(\s*[}\]])/g, "$1"));
   const base = ts.compilerOptions?.baseUrl || ".";
-  for (const [k, v] of Object.entries(ts.compilerOptions?.paths || {})) {
-    const target = path.posix.join(base, String(v[0])).replace(/^\.\//, "").replace(/^\.$/, ""), star = target.indexOf("*");
-    aliases.push({ key: k.replace(/\*$/, ""), wild: k.endsWith("*"), pre: star < 0 ? target : target.slice(0, star), post: star < 0 ? "" : target.slice(star + 1) });
-  }
-  aliases.sort((a, b) => b.key.length - a.key.length);
+  for (const [k, v] of Object.entries(ts.compilerOptions?.paths || {})) aliases.push([k.replace(/\*$/, ""), path.posix.join(base, String(v[0]).replace(/\*$/, "")).replace(/^\.\//, "").replace(/^\.$/, "")]);
 } catch {}
 function jsImports(f, text) {
   const specs = [...text.matchAll(/(?:^|\n)\s*(?:import|export)(?!\s+type\b)[^'"`;]*?from\s*['"]([^'"]+)['"]/g), ...text.matchAll(/(?:import|require)\(\s*['"]([^'"]+)['"]\s*\)/g), ...text.matchAll(/(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
@@ -78,7 +72,7 @@ function jsImports(f, text) {
   for (const s of specs) {
     let base = null;
     if (s.startsWith(".")) base = path.posix.normalize(path.posix.join(path.posix.dirname(f), s));
-    else for (const a of aliases) if (a.wild ? s.startsWith(a.key) : s === a.key) { base = path.posix.normalize(a.wild ? a.pre + s.slice(a.key.length) + a.post : a.pre); break; }
+    else for (const [a, to] of aliases) if (s.startsWith(a)) { base = path.posix.normalize((to ? to + "/" : "") + s.slice(a.length)); break; }
     if (base === null) { external.push(s.startsWith("@") ? s.split("/").slice(0, 2).join("/") : s.split("/")[0]); continue; }
     const hit = ["", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js"].map((x) => base + x).find((x) => fileSet.has(x));
     if (hit) local.push(hit);
