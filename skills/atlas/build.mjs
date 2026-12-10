@@ -484,17 +484,61 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   history = { repoPath: repo, diffs: Object.keys(diffs).length ? "diffs.json" : null, commits, turns };
 }
 
+// 6c. Source for "Ask Claude": a side file the page loads on the first question, then sends only the code under the
+// box asked about (see ASK limits in viewer.html). Limits: files over FILE_KB go as outlines only; once the total
+// passes --source-kb (default 3072), the least-connected files go as outlines only. Secret-looking values are masked
+// here and in diffs. Off with --no-source or "source": false in the model.
+const SECRET_RES = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+  /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/g, /\bsk-[A-Za-z0-9_-]{20,}/g, /\bgh[pousr]_[A-Za-z0-9]{30,}/g,
+  /\bAKIA[0-9A-Z]{16}\b/g, /\bxox[abprs]-[A-Za-z0-9-]{10,}/g, /\bAIza[0-9A-Za-z_-]{35}\b/g,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@\/"'`]+:[^\s@\/"'`]+@/gi,
+];
+const SECRET_KV = /((?<![a-z])(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key|client[_-]?secret|auth)[\w-]*["'`]?\s*[:=]\s*)(["'`])([^"'`\s]{8,})\2/gi;
+let masked = 0;
+function redact(t) {
+  for (const re of SECRET_RES) t = t.replace(re, () => (masked++, "[secret removed]"));
+  return t.replace(SECRET_KV, (m, k, q, v) => (/^(process\.env|import\.meta|\$\{)/.test(v) ? m : (masked++, `${k}${q}[secret removed]${q}`)));
+}
+const DECL = {
+  js: /^\s*(export\s+(default\s+)?)?(async\s+)?(function\*?|class|interface|type|enum|const|let)\s+[\w$]+|^\s*export\s+\{|^\s*(public|private|protected|static|async|get|set)?\s*[\w$]+\s*\([^)]*\)\s*[:{]/,
+  jvm: /^\s*(@\w+|((public|private|protected|internal|static|final|abstract|open|data|override|suspend)\s+)*(class|interface|enum|record|object|fun|val|var|void|[A-Z][\w<>,\[\] ?]*)\s+\w+\s*[({=:<]?)/,
+  py: /^\s*(async\s+)?(def|class)\s+\w+|^[A-Z_][A-Z0-9_]*\s*=/,
+};
+function outline(f, text) {
+  const re = DECL[langOf(f)] || DECL.js;
+  return text.split("\n").filter((l) => re.test(l) && l.trim().length > 2).slice(0, 40).map((l) => l.replace(/\s+$/, "").slice(0, 160)).join("\n");
+}
+let source = null;
+if (!args.includes("--no-source") && model.source !== false) {
+  const FILE_KB = 100, TOTAL = (+(argVal("--source-kb")) || 3072) * 1024;
+  const deg = new Map();
+  for (const e of fileEdges.values()) for (const x of [e.s, e.t]) if (x.startsWith("f:")) deg.set(x.slice(2), (deg.get(x.slice(2)) || 0) + e.w);
+  const placed = [...owner.keys()].sort((a, b) => (deg.get(b) || 0) - (deg.get(a) || 0) || src.get(a).length - src.get(b).length);
+  let total = 0, full = 0, outl = 0;
+  source = {};
+  for (const f of placed) {
+    const t = redact(src.get(f));
+    if (t.length <= FILE_KB * 1024 && total + t.length <= TOTAL) { source[f] = { t }; total += t.length; full++; }
+    else { source[f] = { o: outline(f, t) }; total += source[f].o.length; outl++; }
+  }
+  source = { files: source, full, outl, kb: Math.round(total / 1024) };
+}
+
 // 7. The page, and an index of file -> group for tools that map changes onto the map.
 const data = {
   name: model.name, theme: model.theme, generated: new Date().toISOString().slice(0, 10),
-  root: model.root.id, open: model.open || [], history,
+  root: model.root.id, open: model.open || [], history, source: source ? "source.json" : null,
   nodes: [...nodes.values()],
   edges: [...fileEdges.values()].map((e) => ({ s: e.s, t: e.t, w: e.w, l: [...e.labels] })),
 };
 const tpl = fs.readFileSync(path.join(here, "viewer.html"), "utf8");
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, tpl.replace("/*__TITLE__*/", `${model.name} atlas`).replace("/*__DATA__*/null", JSON.stringify(data).replace(/</g, "\\u003c")));
-if (history?.diffs) fs.writeFileSync(path.join(path.dirname(out), "diffs.json"), JSON.stringify(diffs));
+if (history?.diffs) fs.writeFileSync(path.join(path.dirname(out), "diffs.json"), JSON.stringify(diffs, (k, v) => (typeof v === "string" ? redact(v) : v)));
+if (source) fs.writeFileSync(path.join(path.dirname(out), "source.json"), JSON.stringify(source.files));
+else fs.rmSync(path.join(path.dirname(out), "source.json"), { force: true });
 fs.writeFileSync(path.join(path.dirname(out), "index.json"), JSON.stringify(Object.fromEntries([...owner].sort()), null, 0));
 const bare = [...owner.keys()].filter((f) => !nodes.get(fid(f)).summary);
 const langs = {}; for (const f of files) langs[langOf(f)] = (langs[langOf(f)] || 0) + 1;
@@ -503,6 +547,7 @@ if (unowned.length) console.log("unplaced:\n  " + unowned.join("\n  "));
 if (bare.length) console.log(`no summary (add to "notes"): ${bare.length}\n  ` + bare.join("\n  "));
 if (warnings.length) console.log("warnings:\n  " + warnings.join("\n  "));
 if (history) { const ch = history.commits; console.log(`history: ${ch.length} commits${ch.length ? ` (${ch[0].d.slice(0, 10)} → ${ch[ch.length - 1].d.slice(0, 10)})` : ""}, ${ch.reduce((a, c) => a + c.files.length, 0)} file changes on the map, ${ch.reduce((a, c) => a + c.edges.add.length + c.edges.del.length, 0)} arrow changes, ${history.turns.length} Claude turns, diffs ${history.diffs ? Math.round(fs.statSync(path.join(path.dirname(out), "diffs.json")).size / 1024) + " KB" : "off"}`); }
+console.log(source ? `source for Ask: ${source.full} files in full, ${source.outl} as outlines, ${source.kb} KB${masked ? `, ${masked} secret-looking values masked` : ""}` : "source for Ask: off");
 if (args.includes("--summary")) {
   // connections between groups (files rolled up), strongest first: the check that the grouping tells a true story
   const g = (id) => { let n = nodes.get(id); while (n.kind === "file") n = nodes.get(n.parent); return n.id; };

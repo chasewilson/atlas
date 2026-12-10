@@ -730,6 +730,37 @@ async function changeContext(id) {
   if (data) { let budget = 40000; t += "\nDIFFS"; for (const c of cs) for (const f of v.files.values()) { const p_ = data[c.h]?.[f.p]; if (p_ && budget > 0) { const cut = p_.slice(0, budget); budget -= cut.length; t += `\n[${c.sh}] ${cut}`; } } }
   return t;
 }
+// Code for Ask: loaded from source.json on the first question. Each question gets the code under the box asked
+// about, most-connected files first, within ASK_CHARS (about 15k tokens). Full files take up to 3/4 of that;
+// the rest go as outlines (their declarations), and anything left over is only named.
+const ASK_CHARS = 60000;
+let srcData, srcLoad;
+const loadSource = () => srcLoad ??= (D.source ? fetch(D.source).then((r) => r.json()).catch(() => null) : Promise.resolve(null)).then((d) => (srcData = d));
+const degree = new Map();
+for (const e of D.edges) for (const x of [e.s, e.t]) degree.set(x, (degree.get(x) || 0) + e.w);
+async function codeContext(id, budget) {
+  const src = await loadSource(); if (!src) return { text: "", full: 0 };
+  const n = N.get(id);
+  let picks;
+  if (n.kind === "file") { // the file, then the files it talks to
+    const nb = new Set(); for (const e of D.edges) { if (e.s === id && N.get(e.t)?.kind === "file") nb.add(e.t); if (e.t === id && N.get(e.s)?.kind === "file") nb.add(e.s); }
+    picks = [id, ...[...nb].sort((a, b) => (degree.get(b) || 0) - (degree.get(a) || 0))];
+  } else picks = under(id).filter((x) => x.kind === "file").map((x) => x.id).sort((a, b) => (degree.get(b) || 0) - (degree.get(a) || 0));
+  // big boxes: the shape matters more than detail, so fewer full files and shorter outlines covering more of them
+  const big = picks.length > 40, olines = big ? 12 : 40;
+  let left = budget, fullLeft = budget * (big ? 0.35 : 0.75), full = 0, outl = 0, named = [];
+  const parts = [];
+  for (const f of picks) {
+    const p = N.get(f).path, s = src[p]; if (!s) continue;
+    if (s.t && s.t.length <= fullLeft && s.t.length <= left) { parts.push(`=== ${p} (full) ===\n${s.t}`); fullLeft -= s.t.length; left -= s.t.length; full++; continue; }
+    const o = (s.o ?? s.t.split("\n").filter((l) => /^\s*(export|async|function|class|interface|type|def|public|private|protected|fun|val|const)\b/.test(l)).join("\n")).split("\n").slice(0, olines).map((l) => l.slice(0, 140)).join("\n");
+    if (o && o.length + 40 <= left) { parts.push(`=== ${p} (outline: declarations only) ===\n${o}`); left -= o.length + 40; outl++; }
+    else named.push(p);
+  }
+  if (!parts.length) return { text: "", full: 0 };
+  const head = `CODE: ${full} file${full === 1 ? "" : "s"} in full, ${outl} as outlines${named.length ? `, ${named.length} not included (${named.slice(0, 12).join(", ")}${named.length > 12 ? ", …" : ""})` : ""}.`;
+  return { text: head + "\n\n" + parts.join("\n\n"), full, outl };
+}
 async function askChange(id) { send("What changed in this box in the selected changes, why does it look like it changed, and what could it affect?", "Explain this change", await changeContext(id)); }
 
 // Right-click: ask Claude about a box (when the page may call Claude), or copy a prompt for Claude Code.
@@ -814,11 +845,16 @@ async function send(q, shown, extra = "") {
   if (!sampler || !askId) return;
   ctrl?.abort(); ctrl = new AbortController();
   const qEl = document.createElement("p"); qEl.className = "q"; qEl.textContent = shown || q;
-  const aEl = document.createElement("p"); aEl.className = "a"; aEl.textContent = "Thinking…";
+  const aEl = document.createElement("p"); aEl.className = "a"; aEl.textContent = D.source ? "Reading the code…" : "Thinking…";
   askLog.append(qEl, aEl); askLog.scrollTop = askLog.scrollHeight;
+  const id0 = askId, code = await codeContext(askId, Math.max(15000, ASK_CHARS - extra.length));
+  if (askId !== id0) return;
+  aEl.textContent = code.full || code.outl ? `Thinking… (read ${code.full} file${code.full === 1 ? "" : "s"}${code.outl ? `, outlines of ${code.outl} more` : ""})` : "Thinking…";
   const sys = "You explain one part of a codebase to its owner, an architect who directs AI coding and doesn't read code line by line. " +
-    "You only have the map below (box names, one-line summaries, file paths, connections, table columns), not the source. Say so when the answer needs the code. " +
-    "Answer in at most 120 words of plain sentences or a short list. Name boxes exactly as the map does. No headings, no preamble.\n\nMAP\n" + context(askId) + (extra ? "\n\n" + extra : "");
+    (code.text ? "You have the map below and the code for this box: full files where they fit, declarations only for the rest. Base the answer on the code. " +
+      "If it depends on code you weren't given, say in one short line which file to open, and don't apologise. "
+      : "You only have the map below (box names, one-line summaries, file paths, connections, table columns), not the source. Say so when the answer needs the code. ") +
+    "Answer in at most 120 words of plain sentences or a short list. Name boxes exactly as the map does. No headings, no preamble.\n\nMAP\n" + context(askId) + (extra ? "\n\n" + extra : "") + (code.text ? "\n\n" + code.text : "");
   const msgs = history.length ? [{ role: "user", content: sys + "\n\nQUESTION\n" + history[0].q }, { role: "assistant", content: history[0].a }, ...history.slice(1).flatMap((h) => [{ role: "user", content: h.q }, { role: "assistant", content: h.a }]), { role: "user", content: q }] : sys + "\n\nQUESTION\n" + q;
   try {
     const r = await sampler(msgs, { signal: ctrl.signal, modelTier: "default", cache: false, onText: ({ text }) => { aEl.textContent = text; askLog.scrollTop = askLog.scrollHeight; } });

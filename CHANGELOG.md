@@ -3,6 +3,15 @@
 Atlas follows the `version` in `.claude-plugin/plugin.json`. Claude Code uses it to decide whether there's an
 update, so raise it with every release (see "Releasing" in the README).
 
+## 0.3.0 (2026-12-10)
+
+- **Ask Claude reads the code.** Answers no longer stop at "I only have the map". The page sends Claude the code under
+  the box you ask about, within limits: about 60 KB per question. A file comes with the files it talks to. A group
+  comes in full when it fits. Big areas come as outlines of their most connected files.
+- **Limits.** Files over 100 KB go as outlines only, and `source.json` stops at 3 MB (`--source-kb N`).
+  Secret-looking values (API keys, tokens, passwords, private keys) are masked, in diffs too.
+- **Off switch.** `--no-source`, or `"source": false` in the model, leaves the code out of a map you want to share.
+
 ## 0.2.0 (2026-12-08)
 
 - **Claude row.** The plugin's hook records what each Claude turn changes. Turns show on a purple row above the

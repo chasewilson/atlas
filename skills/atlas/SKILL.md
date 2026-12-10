@@ -52,7 +52,7 @@ Files in this skill's folder (the base directory shown when this skill loads):
    Repeat until **0 unplaced** and no warnings you can't explain. Read the `connections` list. It should
    tell the story you meant: frontend → server → database, jobs → outside services. If a group connects to
    everything, split it or make it quiet. If it connects to nothing, merge it.
-5. **Publish** `<repo>/.atlas/atlas.html` (as index.html, plus `diffs.json` if written) as a private artifact titled "<Name> atlas", if an artifact publishing
+5. **Publish** `<repo>/.atlas/atlas.html` (as index.html, plus `diffs.json` and `source.json` if written) as a private artifact titled "<Name> atlas", if an artifact publishing
    tool is available (republish to the same artifact on refresh). Otherwise give the person the file path to
    open in a browser.
 6. **Reply in three lines or fewer:** the link, the top level in one sentence, and anything you couldn't place
@@ -62,7 +62,11 @@ Files in this skill's folder (the base directory shown when this skill loads):
 with `--commits N` or `--since YYYY-MM-DD`. The page gets a timeline: pick a commit or drag across a range to
 light up what changed, see arrows that appeared or went away, and open just the changed boxes. Diffs go to
 `diffs.json` beside the page (capped by `--diff-cap`, off with `--no-diffs`) and load only when someone opens one.
-Publish `diffs.json` together with the page. Files the model excludes (tests, styles) count as "off the map".
+Publish `diffs.json` together with the page. **Code for Ask:** the build also writes `source.json` (each file's code, secret-looking values masked) so
+*Ask Claude* can read the code under the box it's asked about, not just the map. Limits: about 60 KB of code per question
+(full files for the most connected, outlines of the rest); files over 100 KB go as outlines only; the whole file stops at
+3 MB (`--source-kb N`). Anyone who can open the page can read this code: for a map you'll share without the code, build
+with `--no-source` or set `"source": false` in the model. Files the model excludes (tests, styles) count as "off the map".
 
 **Claude turns:** the plugin's hook (`hooks/hooks.json` → `turn-hook.mjs`) records what each Claude turn changes in
 repos that have `.atlas/model.json`: a snapshot of the working tree when the person sends a prompt and when Claude

@@ -39,7 +39,9 @@ then open it in VS Code at the changed line, copy the `git` command, or ask Clau
 ![Diff card for one file](docs/diff.png)
 
 **Ask Claude.** Right-click any box: *Explain this*, *How does it connect?*, *What's risky here?*, or your own
-question. On changed boxes: *Explain this change*. Asking inside the page works when it's published as a
+question. On changed boxes: *Explain this change*. Claude reads the code under the box you ask about, within limits: about 60 KB per
+question (whole files for the most connected, outlines for the rest), with secret-looking values masked. Anyone you
+share the page with can read that code too. Build with `--no-source` to leave it out. Asking inside the page works when it's published as a
 Claude artifact (`/atlas` does this for you); anywhere else, "Copy for Claude Code" gives you a prompt to paste.
 
 ## Install
@@ -86,11 +88,11 @@ Neither is pushed, and your branch, staged files and stash are never touched. To
   which files each group owns (globs), outside services, people, and links code can't show.
 - `skills/atlas/build.mjs` adds the **facts**. It places every file, reads imports, finds tables and
   outside services, reads the last 100 commits, and writes `atlas.html` (the page), `index.json`
-  (file → box) and `diffs.json` (loaded only when you open a diff).
+  (file → box), `diffs.json` (loaded only when you open a diff) and `source.json` (the code *Ask Claude* reads).
 - `skills/atlas/viewer.html` is the page: ELK.js layout, hand-drawn bundled arrows, no framework.
 
 ```
-node skills/atlas/build.mjs <repo>/.atlas/model.json --summary    # also: --commits N, --since DATE, --no-history
+node skills/atlas/build.mjs <repo>/.atlas/model.json --summary    # also: --commits N, --since DATE, --no-history, --no-source
 ```
 
 See `skills/atlas/SKILL.md` for the model schema, and `skills/atlas/examples/shelf.json` for a full example.
