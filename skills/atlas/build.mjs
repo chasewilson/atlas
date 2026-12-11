@@ -18,7 +18,7 @@ const modelPath = args.find((a) => !a.startsWith("--"));
 if (!modelPath) { console.error("usage: node build.mjs <model.json> [--out file.html]"); process.exit(1); }
 const model = JSON.parse(fs.readFileSync(modelPath, "utf8"));
 const modelDir = path.dirname(path.resolve(modelPath));
-const repo = path.resolve(modelDir, (model.repo || "..").replace(/^~/, process.env.HOME));
+const repo = path.resolve(modelDir, localMode ? ".." : (model.repo || "..").replace(/^~/, process.env.HOME));
 const outArg = args.indexOf("--out");
 const out = outArg > -1 ? path.resolve(args[outArg + 1]) : path.join(modelDir, "atlas.html");
 
@@ -37,6 +37,7 @@ const exclude = (model.exclude || []).map(globRe);
 const files = [];
 (function walk(dir) {
   for (const e of fs.readdirSync(path.join(repo, dir), { withFileTypes: true })) {
+    if (localMode && !e.isDirectory() && !e.isFile()) continue;
     const rel = dir ? `${dir}/${e.name}` : e.name;
     if (e.name.startsWith(".") || SKIP.includes(e.name) || exclude.some((r) => r.test(rel) || r.test(rel + "/"))) continue;
     if (e.isDirectory()) walk(rel);
@@ -69,9 +70,14 @@ for (const f of files) {
 // JS/TS: relative paths and tsconfig "paths" aliases (default "@/" -> repo root).
 // An alias key ending in "*" matches a prefix, any other key only itself; the longest key wins.
 const aliases = [{ key: "@/", wild: true, pre: "", post: "" }];
+function readConfig(name) {
+  const file = path.join(repo, name);
+  if (localMode && !fs.lstatSync(file).isFile()) throw new Error("Expected a regular config file");
+  return fs.readFileSync(file, "utf8");
+}
 try {
   // Comments are stripped outside strings only: path keys such as "@app/*" hold "/*".
-  const ts = JSON.parse(fs.readFileSync(path.join(repo, "tsconfig.json"), "utf8").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? "").replace(/,(\s*[}\]])/g, "$1"));
+  const ts = JSON.parse(readConfig("tsconfig.json").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? "").replace(/,(\s*[}\]])/g, "$1"));
   const base = ts.compilerOptions?.baseUrl || ".";
   for (const [k, v] of Object.entries(ts.compilerOptions?.paths || {})) {
     const target = path.posix.join(base, String(v[0])).replace(/^\.\//, "").replace(/^\.$/, ""), star = target.indexOf("*");
@@ -82,7 +88,7 @@ try {
 // Salesforce DX: each package directory in sfdx-project.json is one Apex namespace (force-app, 2gp-packages/<name>, …).
 let sfdxDirs = [];
 try {
-  sfdxDirs = JSON.parse(fs.readFileSync(path.join(repo, "sfdx-project.json"), "utf8")).packageDirectories.map((d) => String(d.path).replace(/^\.\//, "").replace(/\/+$/, "").replace(/^\.$/, "")).sort((a, b) => b.length - a.length);
+  sfdxDirs = JSON.parse(readConfig("sfdx-project.json")).packageDirectories.map((d) => String(d.path).replace(/^\.\//, "").replace(/\/+$/, "").replace(/^\.$/, "")).sort((a, b) => b.length - a.length);
 } catch {}
 const sfdxRootOf = (f) => sfdxDirs.find((d) => !d || f.startsWith(d + "/")) ?? (f.match(/^(?:(.*?)\/)?main\/default\//) || [])[1] ?? "";
 const pickRoot = (list, f) => list && (list.find((x) => x.root === sfdxRootOf(f)) || list[0]).f;
@@ -235,6 +241,7 @@ for (const f of files) {
 const schemaFiles = [];
 (function walk(dir) {
   for (const e of fs.readdirSync(path.join(repo, dir), { withFileTypes: true })) {
+    if (localMode && !e.isDirectory() && !e.isFile()) continue;
     const rel = dir ? `${dir}/${e.name}` : e.name;
     if (e.name.startsWith(".") || SKIP.includes(e.name) || exclude.some((r) => r.test(rel) || r.test(rel + "/"))) continue;
     if (e.isDirectory()) walk(rel); else if (/\.(sql|prisma)$/.test(e.name)) schemaFiles.push(rel);

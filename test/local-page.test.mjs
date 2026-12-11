@@ -31,3 +31,23 @@ test("local viewer runs offline, including for a new repository with no commits"
   assert.deepEqual(data.history.commits, []);
   assert.equal(data.nodes.find(n => n.kind === "file").path, "library.js");
 });
+
+test("a local build maps its checkout and ordinary files", t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-local-root-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const repo = path.join(temp, "app");
+  const dir = path.join(repo, ".atlas");
+  fs.mkdirSync(dir, { recursive: true });
+  const neighbor = path.join(temp, "neighbor");
+  fs.mkdirSync(neighbor);
+  fs.writeFileSync(path.join(neighbor, "neighbor.js"), "export const neighbor = true;");
+  fs.writeFileSync(path.join(repo, "app.js"), "export const app = true;");
+  fs.symlinkSync(path.join(neighbor, "neighbor.js"), path.join(repo, "link.js"));
+  const file = path.join(dir, "model.json");
+  fs.writeFileSync(file, JSON.stringify({
+    name: "Library", repo: neighbor, root: { id: "app", name: "Library", paths: ["**"] },
+  }));
+  execFileSync(process.execPath, [build, file, "--local", "--no-history"]);
+  const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json")));
+  assert.deepEqual(index, { "app.js": "app" });
+});
