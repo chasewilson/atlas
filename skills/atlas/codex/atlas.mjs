@@ -2,9 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
+import { spawn } from "node:child_process";
 import { assets, buildMap, initMap, repoRoot } from "./runtime.mjs";
 
-const usage = "node codex/atlas.mjs init|build|serve [repo] [--port N]";
+const usage = "node codex/atlas.mjs init|build|serve [repo] [--port N] [--open]";
 const [cmd, cwd = ".", ...args] = process.argv.slice(2);
 try {
   if (!["init", "build", "serve"].includes(cmd)) throw new Error(usage);
@@ -24,17 +25,19 @@ try {
     await buildMap(repo, args);
     console.log(path.join(repo, ".atlas", "atlas.html"));
   } else if (cmd === "serve") {
-    if (args.length && (args.length !== 2 || args[0] !== "--port" || !/^\d+$/.test(args[1]))) throw new Error(usage);
-    const port = Number(args[1] ?? 0);
+    const open = args.includes("--open");
+    const options = args.filter(arg => arg !== "--open");
+    if (options.length && (options.length !== 2 || options[0] !== "--port" || !/^\d+$/.test(options[1]))) throw new Error(usage);
+    const port = Number(options[1] ?? 0);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid port");
-    await serve(repo, port);
+    await serve(repo, port, open);
   } else throw new Error(usage);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
 }
 
-async function serve(repo, port) {
+async function serve(repo, port, open) {
   const dir = path.join(repo, ".atlas");
   if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() ||
       !fs.lstatSync(path.join(dir, "atlas.html"), { throwIfNoEntry: false })?.isFile()) {
@@ -77,5 +80,14 @@ async function serve(repo, port) {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", resolve);
   });
-  console.log("http://127.0.0.1:" + server.address().port + "/atlas.html");
+  const url = "http://127.0.0.1:" + server.address().port + "/atlas.html";
+  console.log(url);
+  if (open) {
+    const commands = { darwin: ["open"], win32: ["rundll32", "url.dll,FileProtocolHandler"] };
+    const [program, ...prefix] = commands[process.platform] || ["xdg-open"];
+    const browser = spawn(program, [...prefix, url], { stdio: "ignore" });
+    const report = () => console.error("Could not open the browser. Open the printed URL manually.");
+    browser.on("error", report);
+    browser.on("exit", code => { if (code) report(); });
+  }
 }

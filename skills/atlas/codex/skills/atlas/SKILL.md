@@ -30,7 +30,7 @@ absolute paths. In the commands below, `$atlas` is the absolute CLI path and
    and recorded turns. Patch data is local and loads when a diff is opened.
    Source export is opt-in via `"source": true` in the model.
 4. To open the viewer, start `node "$atlas" serve "$repo"` as a running local
-   process. Open or return its printed loopback URL and keep the process alive
+   process. Add `--open` to launch the default browser. Open or return its printed loopback URL and keep the process alive
    while the user explores. An existing viewer for this checkout can be reloaded
    after a rebuild. A fixed `--port N` preserves the browser origin across launches.
    Give the local map path and mention any material placement gaps. Double-click

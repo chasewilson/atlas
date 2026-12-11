@@ -62,10 +62,10 @@ To refresh an existing map or start its viewer yourself, use the same local chec
 
 ```sh
 node ~/repos/atlas/skills/atlas/codex/atlas.mjs build /path/to/repository --summary
-node ~/repos/atlas/skills/atlas/codex/atlas.mjs serve /path/to/repository
+node ~/repos/atlas/skills/atlas/codex/atlas.mjs serve /path/to/repository --open
 ```
 
-The server prints its loopback URL and runs until Ctrl-C. Set `--port 8123` on the serve command to reuse
+The server prints its loopback URL, opens your browser and runs until Ctrl-C. Set `--port 8123` on the serve command to reuse
 an origin and its saved box positions across restarts. A map's generated files and model live under
 `.atlas/`, ignored by its own local `.gitignore`. Existing tracked files keep their tracking.
 Source export is off by default. To include it locally, set `"source": true` in the model.

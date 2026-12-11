@@ -160,3 +160,22 @@ test("local build also works in a plain directory without Git metadata", async t
   assert.equal(read(path.join(dir, ".atlas/.gitignore")), "*\n");
   assert.ok(!fs.existsSync(path.join(dir, ".git")));
 });
+
+test("serve --open launches the browser for the printed URL", { skip: process.platform === "win32" }, async t => {
+  const repo = await fixture(t);
+  await mapped(repo);
+  fs.writeFileSync(path.join(repo, ".atlas/atlas.html"), "<h1>Library</h1>");
+  const bin = path.join(repo, "bin");
+  fs.mkdirSync(bin);
+  const marker = path.join(repo, "opened-url");
+  const opener = process.platform === "darwin" ? "open" : "xdg-open";
+  fs.writeFileSync(path.join(bin, opener), '#!/bin/sh\nprintf "%s" "$1" > "$OPENED_URL"\n', { mode: 0o755 });
+  const c = spawn(process.execPath, [cli, "serve", repo, "--open", "--port", "0"], {
+    stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, OPENED_URL: marker },
+  });
+  t.after(() => c.kill());
+  const line = await createInterface({ input: c.stdout })[Symbol.asyncIterator]().next();
+  assert.ok(!line.done, "server should print its URL");
+  for (let i = 0; i < 100 && !fs.existsSync(marker); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(read(marker), line.value);
+});
