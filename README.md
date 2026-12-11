@@ -2,7 +2,7 @@
 
 **See a codebase as boxes you open in place, and see what changed.**
 
-Atlas is a Claude Code plugin. Run `/atlas` in a repo. Claude reads the code and groups it by what it *does*,
+Atlas works with Claude Code and Codex. In Claude Code, run `/atlas` in a repo. In Codex, ask Atlas to map the current repository. The agent reads the code and groups it by what it *does*,
 then a builder adds the facts (real imports, database tables, outside services, git history). The result is a
 single interactive page: the app as one box, which opens into frontend / backend / database, then meaningful
 groups, then files.
@@ -44,7 +44,41 @@ question (whole files for the most connected, outlines for the rest), with secre
 share the page with can read that code too. Build with `--no-source` to leave it out. Asking inside the page works when it's published as a
 Claude artifact (`/atlas` does this for you); anywhere else, "Copy for Claude Code" gives you a prompt to paste.
 
-## Install
+## Install for Codex
+
+With Node.js, Git and a local checkout of this fork, run these commands from the Atlas checkout:
+
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add atlas@atlas-local
+```
+
+Open a **fresh local Codex thread in the repository to map** and ask “Use Atlas to map this repository.”
+For automatic turn recording, review the two Atlas hooks in `/hooks` in the CLI or **Settings → Hooks**
+in the desktop app. The skill creates or refreshes `.atlas/model.json`, builds the map and gives you a
+loopback viewer URL. The viewer supports drill-down, Git history and on-demand diffs offline.
+
+To refresh an existing map or start its viewer yourself, use the same local checkout:
+
+```sh
+node ~/repos/atlas/skills/atlas/codex/atlas.mjs build /path/to/repository --summary
+node ~/repos/atlas/skills/atlas/codex/atlas.mjs serve /path/to/repository
+```
+
+The server prints its loopback URL and runs until Ctrl-C. Set `--port 8123` on the serve command to reuse
+an origin and its saved box positions across restarts. A map's generated files and model live under
+`.atlas/`, ignored by its own local `.gitignore`. Existing tracked files keep their tracking.
+Source export is off by default. To include it locally, set `"source": true` in the model.
+
+Codex records changes visible between prompt submission and turn completion. It compares working-tree
+snapshots to capture new, edited or deleted files and omit pre-existing edits that stayed the same.
+A branch switch refreshes the map and its Git history. When two sessions edit the same checkout at
+the same time, their snapshot ranges can overlap. Linked worktrees keep independent maps and logs.
+Each changed turn stores two Git trees under `refs/atlas/turns/` and a short prompt in the worktree's
+Git metadata. The map embeds the turn labels and its companion JSON can contain diffs and source.
+Keep these files local, including when copying or backing up the repository or using a mirror push.
+
+## Install for Claude Code
 
 ```
 /plugin marketplace add papapitufo/atlas
