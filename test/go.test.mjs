@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { folderView } from "../skills/atlas/folders.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -81,6 +82,14 @@ test("split model ownership preserves the file index and excludes unplaced impor
   const index = JSON.parse(fs.readFileSync(path.join(temp, "index.json")));
   assert.equal(index["app/main.go"], "entry");
   assert.equal(index["app/other.go"], "helper");
+
+  const folders = folderView(data);
+  const pkg = folders.nodes.find(n => n.id === "go:app#main");
+  assert.equal(pkg.name, "app");
+  assert.equal(pkg.parent, folders.root);
+  assert.equal(pkg.files, 2);
+  assert.deepEqual(folders.nodes.filter(n => n.parent === pkg.id).map(n => n.path), ["app/main.go", "app/other.go"]);
+  assert.deepEqual(folders.edges, data.edges);
 });
 
 test("remote overrides, unseen modules and cgo stay off the repository graph", t => {

@@ -10,6 +10,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { folderView, folderLayout } from "./folders.mjs";
 import { analyzeGo } from "./go.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -423,7 +424,8 @@ for (const [g, list] of byGroup) {
   for (const f of list.sort()) {
     const text = src.get(f);
     const parent = go.parents.get(f) || g;
-    nodes.set(fid(f), { id: fid(f), parent, name: names.get(f), summary: noteFor(f) || summaryOf(f, text), kind: "file", path: f, lines: text.split("\n").length, depth: nodes.get(parent).depth + 1 });
+    const pkg = go.byFile.get(f);
+    nodes.set(fid(f), { id: fid(f), parent, ...(pkg && pkg !== parent ? { packageId: pkg } : {}), name: names.get(f), summary: noteFor(f) || summaryOf(f, text), kind: "file", path: f, lines: text.split("\n").length, depth: nodes.get(parent).depth + 1 });
   }
   if (pre) nodes.get(g).paths = [pre];
 }
@@ -601,12 +603,13 @@ if (!args.includes("--no-source") && (localMode ? model.source === true : model.
 
 // 7. The page, and an index of file -> group for tools that map changes onto the map.
 const data = {
-  name: model.name, theme: model.theme, local: localMode, generated: new Date().toISOString().slice(0, 10),
+  name: model.name, theme: model.theme, view: model.view, local: localMode, generated: new Date().toISOString().slice(0, 10),
   root: model.root.id, open: model.open || [], history, source: source ? "source.json" : null,
   nodes: [...nodes.values()],
   edges: [...fileEdges.values()].map((e) => ({ s: e.s, t: e.t, w: e.w, l: [...e.labels] })),
 };
-let tpl = fs.readFileSync(path.join(here, "viewer.html"), "utf8");
+let tpl = fs.readFileSync(path.join(here, "viewer.html"), "utf8")
+  .replace("/*__FOLDERS__*/", () => [folderView, folderLayout].join("\n"));
 fs.mkdirSync(path.dirname(out), { recursive: true });
 if (localMode) {
   tpl = tpl.replace(/^<link [^>]*href="https:\/\/fonts\.googleapis\.com[^"]*"[^>]*>\n/gm, "")
