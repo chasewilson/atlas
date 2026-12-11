@@ -53,7 +53,7 @@ codex plugin marketplace add "$PWD"
 codex plugin add atlas@atlas-local
 ```
 
-Open a **fresh local Codex thread in the repository to map** and ask “Use Atlas to map this repository.”
+Open a **fresh local Codex thread in the repository to map** and enter `$atlas:atlas map this repository`.
 For automatic turn recording, review the two Atlas hooks in `/hooks` in the CLI or **Settings → Hooks**
 in the desktop app. The skill creates or refreshes `.atlas/model.json`, builds the map and gives you a
 loopback viewer URL. The viewer supports drill-down, Git history and on-demand diffs offline.
