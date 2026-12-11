@@ -38,6 +38,11 @@ absolute paths. In the commands below, `$atlas` is the absolute CLI path and
    inspect its diff. A copied question can be answered in this Codex thread
    using the actual repository files.
 
+Use **Folders** in the viewer to explore repository paths and **Architecture** to
+explore the model's groups. When the user asks for automatic organization by path,
+set `"view": "folders"` at the top level of the local model and rebuild. Keep
+the existing group definitions so the user can switch between views.
+
 Installed, trusted hooks record start and stop snapshots only in checkouts with
 a model. They rebuild after file changes or Git history changes. The first map
 can be created even if the user hasn't reviewed the hooks.
