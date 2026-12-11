@@ -41,7 +41,8 @@ absolute paths. In the commands below, `$atlas` is the absolute CLI path and
 Use **Folders** in the viewer to explore repository paths and **Architecture** to
 explore the model's groups. When the user asks for automatic organization by path,
 set `"view": "folders"` at the top level of the local model and rebuild. Keep
-the existing group definitions so the user can switch between views.
+the existing group definitions so the user can switch between views. To inspect
+a dependency, select a box and hover over the connected box.
 
 Installed, trusted hooks record start and stop snapshots only in checkouts with
 a model. They rebuild after file changes or Git history changes. The first map
