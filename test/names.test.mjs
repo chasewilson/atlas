@@ -1,4 +1,4 @@
-// File boxes are named by the least that tells them apart: long Maven paths shrink to the class name.
+// File boxes keep short group-relative names as before; long Maven paths shrink to the class name.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -60,10 +60,33 @@ test("generic file names keep their folder (and route params)", () => {
     "lib/loans.ts": "export const x = 1;",
   }, [{ id: "web", name: "Web", paths: ["app/**", "lib/**"] }]);
   assert.equal(n["app/page.tsx"], "app/page");
-  assert.equal(n["app/books/page.tsx"], "books/page");
-  assert.equal(n["app/books/[id]/page.tsx"], "books/[id]/page");
-  assert.equal(n["app/api/loans/route.ts"], "loans/route");
-  assert.equal(n["lib/loans.ts"], "loans");
+  assert.equal(n["app/books/page.tsx"], "app/books/page");
+  assert.equal(n["app/books/[id]/page.tsx"], "app/books/[id]/page");
+  assert.equal(n["app/api/loans/route.ts"], "app/api/loans/route");
+  assert.equal(n["lib/loans.ts"], "lib/loans");
+});
+
+test("short paths keep their folders, as before; long non-JVM paths keep folder + name", () => {
+  const n = names({
+    "lib/notify/send.ts": "export const s = 1;",
+    "emails/due-tomorrow.tsx": "export const e = 1;",
+    "src/features/billing/components/invoice/InvoiceTable.tsx": "export const t = 1;",
+    "src/features/billing/components/invoice/[id]/page.tsx": "export const p = 1;",
+  }, [{ id: "g", name: "G", paths: ["**"] }]);
+  assert.equal(n["lib/notify/send.ts"], "lib/notify/send");
+  assert.equal(n["emails/due-tomorrow.tsx"], "emails/due-tomorrow");
+  assert.equal(n["src/features/billing/components/invoice/InvoiceTable.tsx"], "invoice/InvoiceTable");
+  assert.equal(n["src/features/billing/components/invoice/[id]/page.tsx"], "invoice/[id]/page");
+});
+
+test("a group in one folder shows bare names; a lone generic name keeps its folder", () => {
+  const n = names({
+    "src/components/Button.tsx": "export const b = 1;",
+    "src/components/Nav.tsx": "export const n = 1;",
+    "src/db/index.ts": "export const d = 1;",
+  }, [{ id: "c", name: "C", paths: ["src/components/**"] }, { id: "d", name: "D", paths: ["src/db/**"] }]);
+  assert.equal(n["src/components/Button.tsx"], "Button");
+  assert.equal(n["src/db/index.ts"], "db/index");
 });
 
 test("every name in a group is unique", () => {

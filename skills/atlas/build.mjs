@@ -342,27 +342,40 @@ for (const l of model.links || []) {
 // Notes: one-liners the model supplies for files without their own comment; keys match the end of the path.
 const noteFor = (f) => { for (const [k, v] of Object.entries(model.notes || {})) if (f === k || f.endsWith("/" + k)) return v; return ""; };
 // 6. File nodes under their groups; counts bubble up.
-// A file box is named by the least that tells it apart in its group: the file name, then (only for clashes) the
-// nearest folder where clashing paths differ, with "…" for what's skipped: "webapp/…/SpringConfig". Build-layout
-// folders (src/main/java…) never count, generic names (index, page, route, __init__) keep their folder, and a
-// prefix every top-level module shares ("OrderService-") is dropped. The full path stays in the tooltip.
-const NOISE = new Set(["src", "main", "test", "tests", "java", "kotlin", "scala", "groovy", "python", "default"]);
+// A file box is named by its path inside the group's common folder, as long as that's short (4 parts, 32 characters).
+// Longer paths shrink to folder + name, or the class name alone for JVM/Apex files (Module/src/main/java/com/acme/…).
+// Only clashing names reach further up, with "…" for what's skipped: "webapp/…/Startup". The JVM layout folders
+// (src/main/java) never count, generic names (index, page, route, __init__) keep their folder, and a prefix every top-level module shares
+// ("OrderService-") is dropped. The full path stays in the tooltip.
+const JVM_LAYOUT = /(^|\/)src\/(main|test)\/(java|kotlin|scala|groovy|resources)(?=\/)/;
 const GENERIC = /^(index|page|layout|route|loading|error|template|default|not-found|mod|main|__init__|__main__|package-info|\+page|\+layout|\+server)$/i;
 const tops = [...new Set([...owner.keys()].filter((f) => f.includes("/")).map((f) => f.split("/")[0]))];
 let modPre = tops.length > 1 ? tops.reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); }) : "";
 modPre = modPre.slice(0, Math.max(modPre.search(/[-_.][^-_.]*$/) + 1, 0)); // cut back to a separator
 if (modPre.length < 3 || tops.includes(modPre.replace(/[-_.]$/, ""))) modPre = "";
 const segsOf = (f) => {
-  const s = f.replace(/\.\w+$/, "").split("/"), last = s.pop();
-  const dirs = s.filter((d) => !NOISE.has(d)).map((d, i) => (i === 0 && modPre && s[0] === d && d.startsWith(modPre) ? d.slice(modPre.length) : d));
-  return [...dirs, last];
+  const s = f.replace(/\.\w+$/, "").replace(JVM_LAYOUT, "").split("/");
+  if (modPre && s.length > 1 && s[0].startsWith(modPre)) s[0] = s[0].slice(modPre.length);
+  return s;
 };
+const SHORT = { parts: 4, chars: 32 };
+const JVM_FILE = /\.(java|kt|scala|groovy|cls|trigger)$/; // the class name is the identity: no folder unless it clashes
 function fileNames(list) {
   const segs = new Map(list.map((f) => [f, segsOf(f)]));
-  // the tail every name starts from: the file name, plus its folder (and any [param]/(group) folders) when generic
-  const tailOf = (s) => { let t = 1; if (GENERIC.test(s[s.length - 1])) while (t < s.length && (t === 1 || /^[[(@]/.test(s[s.length - t]))) t++; return t; };
+  // folders every file in the group shares are left out, as before
+  let common = Infinity;
+  const all = [...segs.values()];
+  for (const s of all) { let i = 0; while (i < s.length - 1 && i < all[0].length - 1 && s[i] === all[0][i]) i++; common = Math.min(common, i); }
+  // the tail a name starts from: the path inside the group if short, else folder + name; generic names keep folders
+  const tailOf = (s, f) => {
+    const rel = s.length - common;
+    let t = rel <= SHORT.parts && s.slice(common).join("/").length <= SHORT.chars ? rel : JVM_FILE.test(f) ? 1 : Math.min(2, rel);
+    if (t === 1 && GENERIC.test(s[s.length - 1]) && s.length > 1) t = 2;
+    while (t > 1 && t < s.length && /^[[(@]/.test(s[s.length - t])) t++; // keep [param], (group), @slot folders with their parent
+    return t;
+  };
   const name = new Map(), byTail = new Map();
-  for (const [f, s] of segs) { const t = tailOf(s), k = s.slice(-t).join("/"); name.set(f, k); (byTail.get(k) || byTail.set(k, []).get(k)).push([f, s, t]); }
+  for (const [f, s] of segs) { const t = tailOf(s, f), k = s.slice(-t).join("/"); name.set(f, k); (byTail.get(k) || byTail.set(k, []).get(k)).push([f, s, t]); }
   for (const [k, clash] of byTail) {
     if (clash.length < 2) continue;
     for (const [f, s, t] of clash) {

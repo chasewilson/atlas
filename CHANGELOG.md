@@ -5,10 +5,11 @@ update, so raise it with every release (see "Releasing" in the README).
 
 ## Unreleased
 
-- **Short file names.** A file box shows the least that tells it apart in its group: the class or file name, and a
-  folder only when two names clash (`rest/ErrorMapper`, `core/…/Startup`). Build folders (`src/main/java`), Java
-  package roots and a prefix every module shares (`OrderService-`) never count. Generic names keep their folder
-  (`books/[id]/page`, `loans/route`). The full path is still in the tooltip.
+- **Short file names for long paths.** File boxes keep their path inside the group, as before, when it's short
+  (up to 4 parts, 32 characters). Longer paths shrink: Java/Kotlin/Apex files show the class name, others their
+  folder + name, and only clashing names reach further up (`rest/ErrorMapper`, `core/…/Startup`). JVM layout folders
+  (`src/main/java`) and a prefix every module shares (`OrderService-`) never count. A lone generic name keeps its
+  folder (`billing/page`, `db/index`). The full path is still in the tooltip.
 - File boxes size to their real text width (up to ~38 characters), and longer names lose their middle, not their end.
 
 ## 0.3.0 (2026-12-10)
