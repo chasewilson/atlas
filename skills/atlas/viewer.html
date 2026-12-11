@@ -181,7 +181,7 @@ svg#edges.hide{opacity:0}
 <div id="menu" role="menu"></div>
 <div id="ask" role="dialog" aria-label="Ask about this box"><header><b id="askT"></b><button id="askX" type="button" aria-label="Close">×</button></header><div class="log" id="askLog"></div><form id="askF"><input id="askI" autocomplete="off" placeholder="Ask about this…"><button type="submit">Ask</button></form></div>
 <div id="cap"><b id="capT"></b><span id="capM"></span><button id="openChg" type="button">Open changes</button></div>
-<div id="tl"><div id="lanes"><div class="lane" id="laneT"><span class="lbl">Claude</span><div id="tticks" class="ticks t" role="toolbar" aria-label="Claude turns"></div></div><div class="lane" id="laneC"><span class="lbl">Commits</span><div id="ticks" class="ticks" role="toolbar" aria-label="Commits"></div></div></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
+<div id="tl"><div id="lanes"><div class="lane" id="laneT"><span class="lbl">Turns</span><div id="tticks" class="ticks t" role="toolbar" aria-label="Coding assistant turns"></div></div><div class="lane" id="laneC"><span class="lbl">Commits</span><div id="ticks" class="ticks" role="toolbar" aria-label="Commits"></div></div></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
 <div id="diff" role="dialog" aria-label="Diff"><header><b id="diffT"></b><a id="diffEd" href="#" rel="noopener">Open in VS Code</a><button id="diffCp" type="button">Copy git command</button><button id="diffAsk" type="button">Ask</button><button class="x" id="diffX" type="button" aria-label="Close">×</button></header><pre id="diffB"></pre></div>
 <div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><select id="theme" aria-label="Colour theme" title="Colour theme (T)"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option><option value="pastel">Pastel</option><option value="blueprint">Blueprint</option><option value="neon">Neon</option></select><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
 <script>const DATA=/*__DATA__*/null</script>
@@ -639,8 +639,8 @@ function setSpan(a, b, lane = "c") {
   if (cur) {
     const cs = picked(), isT = cur.lane === "t", add = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.add, 0), 0), del = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.del, 0), 0);
     const out = cs.reduce((x, c) => x + c.out, 0);
-    document.getElementById("capT").textContent = cs.length === 1 ? cs[0].s : `${cs.length} ${isT ? "Claude turns" : "commits"}`;
-    document.getElementById("capM").textContent = (cs.length === 1 ? (isT ? `Claude · ${fmtWhen(cs[0].d)}` : `${cs[0].sh} · ${cs[0].a} · ${fmtDay(cs[0].d)}`) : `${fmtDay(cs[0].d)} → ${fmtDay(cs[cs.length - 1].d)}`) + ` · +${add.toLocaleString()} −${del.toLocaleString()}` + (span.add.length || span.del.length ? ` · ${span.add.length} new, ${span.del.length} gone arrows` : "") + (out ? ` · ${out} files off the map` : "");
+    document.getElementById("capT").textContent = cs.length === 1 ? cs[0].s : `${cs.length} ${isT ? "turns" : "commits"}`;
+    document.getElementById("capM").textContent = (cs.length === 1 ? (isT ? `${cs[0].a} · ${fmtWhen(cs[0].d)}` : `${cs[0].sh} · ${cs[0].a} · ${fmtDay(cs[0].d)}`) : `${fmtDay(cs[0].d)} → ${fmtDay(cs[cs.length - 1].d)}`) + ` · +${add.toLocaleString()} −${del.toLocaleString()}` + (span.add.length || span.del.length ? ` · ${span.add.length} new, ${span.del.length} gone arrows` : "") + (out ? ` · ${out} files off the map` : "");
     cap.classList.add("on");
   } else cap.classList.remove("on");
   renderNodes(); paintSelection();
@@ -659,7 +659,7 @@ if (LANES.c.length || LANES.t.length) {
     el.addEventListener("pointermove", (ev) => {
       const b = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("button"); const mine = b && b.parentElement === el;
       if (down != null && mine) { if (!cur || +b.dataset.i !== cur.b) setSpan(down, +b.dataset.i, L); return; }
-      if (mine) { const c = list[+b.dataset.i]; tip.innerHTML = `<b>${esc(c.s)}</b><div class="m">${L === "t" ? `Claude · ${esc(fmtWhen(c.d))}` : `${esc(c.sh)} · ${esc(c.a)} · ${esc(fmtDay(c.d))}`} · ${c.files.length} files</div>`; tip.classList.add("on"); tip.style.left = Math.min(ev.clientX, innerWidth - tip.offsetWidth - 12) + "px"; tip.style.top = ev.clientY - tip.offsetHeight - 14 + "px"; }
+      if (mine) { const c = list[+b.dataset.i]; tip.innerHTML = `<b>${esc(c.s)}</b><div class="m">${L === "t" ? `${esc(c.a)} · ${esc(fmtWhen(c.d))}` : `${esc(c.sh)} · ${esc(c.a)} · ${esc(fmtDay(c.d))}`} · ${c.files.length} files</div>`; tip.classList.add("on"); tip.style.left = Math.min(ev.clientX, innerWidth - tip.offsetWidth - 12) + "px"; tip.style.top = ev.clientY - tip.offsetHeight - 14 + "px"; }
     });
     el.addEventListener("pointerup", () => { down = null; });
     el.addEventListener("pointerleave", () => tip.classList.remove("on"));
@@ -702,7 +702,7 @@ async function showDiff(path) {
   let html = "";
   for (const h of shas) {
     const c = byH.get(h), patch = data[h]?.[path];
-    html += `<div class="cm">${c.ra ? `Claude · ${esc(fmtWhen(c.d))}` : esc(c.sh)} · ${esc(c.s)}</div>`;
+    html += `<div class="cm">${c.ra ? `${esc(c.a)} · ${esc(fmtWhen(c.d))}` : esc(c.sh)} · ${esc(c.s)}</div>`;
     if (!patch) { html += `<div class="hk">(not stored: too large, or past the diff cap)</div>`; continue; }
     for (const line of patch.split("\n")) {
       if (/^(diff --git|index |--- |\+\+\+ |similarity|rename |new file|deleted file)/.test(line)) continue;
@@ -723,7 +723,7 @@ document.getElementById("diffAsk").onclick = () => { const id = "f:" + diffBox.d
 async function changeContext(id) {
   const v = chg?.get(id); if (!v) return "";
   const cs = picked().filter((c) => c.files.some((f) => v.files.has(f.p)));
-  let t = `CHANGES IN THIS BOX (selected ${cur.lane === "t" ? "Claude turns; each line is what the person asked" : "commits"})\n` + cs.map((c) => `- ${c.ra ? fmtWhen(c.d) : c.sh} ${c.s}`).join("\n") + "\nFiles:\n" + [...v.files.values()].map((f) => `- ${f.p} (${f.st}, +${f.add} −${f.del})`).join("\n");
+  let t = `CHANGES IN THIS BOX (selected ${cur.lane === "t" ? "turns; each line is what the person asked" : "commits"})\n` + cs.map((c) => `- ${c.ra ? fmtWhen(c.d) : c.sh} ${c.s}`).join("\n") + "\nFiles:\n" + [...v.files.values()].map((f) => `- ${f.p} (${f.st}, +${f.add} −${f.del})`).join("\n");
   const inBox = (x) => chains.get(x[0])?.includes(id) || chains.get(x[1])?.includes(id);
   const na = span.add.filter(inBox).slice(0, 20), nd = span.del.filter(inBox).slice(0, 20);
   if (na.length) t += "\nNew arrows: " + na.map(([a, b]) => `${pathOf(a)} → ${pathOf(b)}`).join("; ");
@@ -768,7 +768,7 @@ async function askChange(id) { send("What changed in this box in the selected ch
 // Right-click: ask Claude about a box (when the page may call Claude), or copy a prompt for Claude Code.
 const menu = document.getElementById("menu"), ask = document.getElementById("ask"), askLog = document.getElementById("askLog");
 let sampler = null, askId = null, history = [], ctrl = null;
-(async () => { try { sampler = await window.claude?.use?.("sample"); } catch { sampler = null; } })();
+(async () => { try { if (!D.local) sampler = await window.claude?.use?.("sample"); } catch { sampler = null; } })();
 const hideMenu = () => menu.classList.remove("on");
 const pathOf = (id) => chains.get(id).slice(1).map((x) => N.get(x).name).join(" › ") || D.name;
 const under = (id) => D.nodes.filter((n) => n.id !== id && chains.get(n.id).includes(id));
@@ -803,7 +803,7 @@ const PRESETS = [
 function openMenu(id, x, y) {
   const btn = (label, act) => `<button type="button" role="menuitem" data-act="${act}">${label}</button>`;
   const changed = chg?.has(id), isFile = N.get(id).kind === "file";
-  menu.innerHTML = `<div class="h">${esc(N.get(id).name)}</div>` + (changed && isFile ? btn("Show the diff", "diff") : "") + (changed && sampler ? btn("Explain this change", "chg") : "") + (changed ? btn("Tour these changes", "tour") : "") + (sampler ? PRESETS.map((p, i) => btn(p[0], "p" + i)).join("") + btn("Ask a question…", "ask") : "") + btn("Copy for Claude Code", "copy");
+  menu.innerHTML = `<div class="h">${esc(N.get(id).name)}</div>` + (changed && isFile ? btn("Show the diff", "diff") : "") + (changed && sampler ? btn("Explain this change", "chg") : "") + (changed ? btn("Tour these changes", "tour") : "") + (sampler ? PRESETS.map((p, i) => btn(p[0], "p" + i)).join("") + btn("Ask a question…", "ask") : "") + btn(D.local ? "Copy for Codex" : "Copy for Claude Code", "copy");
   menu.dataset.id = id; menu.classList.add("on");
   menu.style.left = Math.min(x, innerWidth - menu.offsetWidth - 8) + "px"; menu.style.top = Math.min(y, innerHeight - menu.offsetHeight - 8) + "px";
   menu.querySelector("button")?.focus();
@@ -819,14 +819,14 @@ menu.addEventListener("click", async (ev) => {
   if (act === "copy") {
     const files = under(id).filter((x) => x.kind === "file").map((f) => f.path);
     const text = `In this repo (${D.name}), explain "${pathOf(id)}"${N.get(id).summary ? ` (${N.get(id).summary})` : ""}. Read the code, don't guess.\n` + (files.length ? `Its files:\n${files.slice(0, 60).map((f) => "- " + f).join("\n")}${files.length > 60 ? `\n- …and ${files.length - 60} more` : ""}\n` : "") + (links(id).length ? `What the map shows it connects to:\n${links(id).slice(0, 12).map((x) => "- " + x).join("\n")}\n` : "") + "Answer briefly, as a diagram or a short list where that's clearer.";
-    try { await navigator.clipboard.writeText(text); flash("Copied. Paste it into Claude Code."); } catch { flash("Couldn't copy here."); }
+    try { await navigator.clipboard.writeText(text); flash(D.local ? "Copied. Paste it into Codex." : "Copied. Paste it into Claude Code."); } catch { flash("Couldn't copy here."); }
     return;
   }
   if (act === "diff") { showDiff(N.get(id).path); return; }
   if (act === "tour") {
     const cs = picked(), a = cs[0], b = cs[cs.length - 1];
-    const cmd = a.ra ? `/change-tour ${a.ra}..${b.rb}` : cur.a === cur.b ? `/change-tour ${a.sh}` : `/change-tour ${a.sh}^..${b.sh}`;
-    try { await navigator.clipboard.writeText(cmd); flash("Copied: " + cmd + " (paste it into Claude Code)"); } catch { flash(cmd); }
+    const cmd = D.local ? `Explain the changes in ${a.ra ? a.ra + ".." + b.rb : cur.a === cur.b ? a.h : a.h + "^.." + b.h} using Git.` : a.ra ? `/change-tour ${a.ra}..${b.rb}` : cur.a === cur.b ? `/change-tour ${a.sh}` : `/change-tour ${a.sh}^..${b.sh}`;
+    try { await navigator.clipboard.writeText(cmd); flash("Copied: " + cmd + (D.local ? " (paste it into Codex)" : " (paste it into Claude Code)")); } catch { flash(cmd); }
     return;
   }
   openAsk(id);
