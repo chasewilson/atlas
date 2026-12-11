@@ -164,6 +164,7 @@ function pyImports(f, text) {
   return { local: [...local].filter((x) => x !== f), external };
 }
 const importsOf = { js: jsImports, jvm: jvmImports, py: pyImports };
+const scanImports = (f, text) => importsOf[langOf(f)]?.(f, text) ?? { local: [], external: [] };
 
 // 3b. Tables: read from Drizzle (pgTable/mysqlTable/sqliteTable), JPA @Entity classes, SQL CREATE TABLE and Prisma models.
 // Each table: { name, columns: [{ n, t, k: "pk"|"fk"|"" }], refs: [table], file, sym (the code name that points at it) }.
@@ -295,7 +296,7 @@ const labelFor = (from, to) => { for (const r of model.labels || []) if (globRe(
 const usedExternal = new Set();
 for (const f of files) {
   if (!owner.has(f)) continue;
-  const text = src.get(f), { local, external } = importsOf[langOf(f)](f, text);
+  const text = src.get(f), { local, external } = scanImports(f, text);
   for (const r of local) if (owner.has(r)) addEdge(fid(f), fid(r), labelFor(f, r));
   for (const x of externals) {
     const d = x.detect;
@@ -461,7 +462,7 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   const nodeOfPath = (p) => placeOf(p);
   for (const c of all) for (const f of c.files) {
     if (!langOf(f.p)) continue;
-    const imp = (t, p) => (t == null ? new Set() : new Set(importsOf[langOf(p)](p, t).local.map(nodeOfPath).filter(Boolean)));
+    const imp = (t, p) => (t == null ? new Set() : new Set(scanImports(p, t).local.map(nodeOfPath).filter(Boolean)));
     const after = imp(blobs.get(`${c.head}:${f.p}`), f.p), before = imp(blobs.get(`${c.base}:${f.from || f.p}`), f.from || f.p);
     const me = f.n;
     for (const t of after) if (!before.has(t) && t !== me) c.edges.add.push([me, t]);
@@ -541,7 +542,11 @@ if (source) fs.writeFileSync(path.join(path.dirname(out), "source.json"), JSON.s
 else fs.rmSync(path.join(path.dirname(out), "source.json"), { force: true });
 fs.writeFileSync(path.join(path.dirname(out), "index.json"), JSON.stringify(Object.fromEntries([...owner].sort()), null, 0));
 const bare = [...owner.keys()].filter((f) => !nodes.get(fid(f)).summary);
-const langs = {}; for (const f of files) langs[langOf(f)] = (langs[langOf(f)] || 0) + 1;
+const langs = {};
+for (const f of files) {
+  const lang = langOf(f) || "other";
+  langs[lang] = (langs[lang] || 0) + 1;
+}
 console.log(`${files.length} files (${tables.size ? tables.size + " tables, " : ""}${Object.entries(langs).map(([k, v]) => `${v} ${k}`).join(", ")}), ${owner.size} placed, ${unowned.length} unplaced, ${data.edges.length} edges -> ${out}`);
 if (unowned.length) console.log("unplaced:\n  " + unowned.join("\n  "));
 if (bare.length) console.log(`no summary (add to "notes"): ${bare.length}\n  ` + bare.join("\n  "));
