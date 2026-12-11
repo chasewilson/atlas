@@ -3,6 +3,15 @@
 Atlas follows the `version` in `.claude-plugin/plugin.json`. Claude Code uses it to decide whether there's an
 update, so raise it with every release (see "Releasing" in the README).
 
+## Unreleased
+
+- **Short file names for long paths.** File boxes keep their path inside the group, as before, when it's short
+  (up to 4 parts, 32 characters). Longer paths shrink: Java/Kotlin/Apex files show the class name, others their
+  folder + name, and only clashing names reach further up (`rest/ErrorMapper`, `core/…/Startup`). JVM layout folders
+  (`src/main/java`) and a prefix every module shares (`OrderService-`) never count. A lone generic name keeps its
+  folder (`billing/page`, `db/index`). The full path is still in the tooltip.
+- File boxes size to their real text width (up to ~38 characters), and longer names lose their middle, not their end.
+
 ## 0.3.0 (2026-12-10)
 
 - **Ask Claude reads the code.** Answers no longer stop at "I only have the map". The page sends Claude the code under

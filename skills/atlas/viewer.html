@@ -215,7 +215,7 @@ const wide = new Set(); // tables showing every column
 const TROWS = 4;
 function size(n) {
   if (n.kind === "table") { const c = n.columns.length, rows = wide.has(n.id) ? c : Math.min(c, TROWS) + (c > TROWS ? 1 : 0); return [230, 34 + rows * 20 + 8]; }
-  if (n.kind === "file") return [Math.min(260, Math.max(120, n.name.length * 7.3 + 26)), 36];
+  if (n.kind === "file") return [Math.min(360, Math.max(120, fileLabel(n).length * 8.4 + 36)), 36];
   if (n.kind === "actor") return [Math.max(120, n.name.length * 10 + 48), 40];
   if (n.kind === "external") return [184, 66];
   return [214, 76];
@@ -304,12 +304,14 @@ function tableHTML(n) {
   return `<div class="th">${esc(n.name)}</div>${rows}${more}`;
 }
 function chgHTML(id) { const c = chg?.get(id); return c ? `<i class="d">+${kilo(c.add)} −${kilo(c.del)}</i>` : ""; }
+// Long file names lose their middle, not their end: the end is where clashing names differ (".../ChangeReplace").
+function fileLabel(n) { return n.kind !== "file" || n.name.length <= 38 ? n.name : n.name.slice(0, 15) + "…" + n.name.slice(-22); }
 function nodeHTML(n) {
   if (n.kind === "table") return tableHTML(n) + chgHTML(n.id);
-  if (chg?.has(n.id)) return `<b>${esc(n.name)}</b>${n.kind === "file" || n.kind === "actor" ? "" : `<span class="s">${esc(n.summary)}</span>`}${chgHTML(n.id)}`;
+  if (chg?.has(n.id)) return `<b>${esc(fileLabel(n))}</b>${n.kind === "file" || n.kind === "actor" ? "" : `<span class="s">${esc(n.summary)}</span>`}${chgHTML(n.id)}`;
   const count = canOpen(n.id) && !isOpen(n.id) ? `<i class="c">${n.tables ? n.tables + " tables" : kilo(n.files || kids.get(n.id).length)}</i>` : "";
   const sum = n.kind === "file" || n.kind === "actor" ? "" : `<span class="s">${esc(n.summary)}</span>`;
-  return `<b>${esc(n.name)}</b>${sum}${count}`;
+  return `<b>${esc(fileLabel(n))}</b>${sum}${count}`;
 }
 function renderNodes() {
   const live = new Set();

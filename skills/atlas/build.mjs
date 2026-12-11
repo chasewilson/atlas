@@ -342,7 +342,55 @@ for (const l of model.links || []) {
 
 // Notes: one-liners the model supplies for files without their own comment; keys match the end of the path.
 const noteFor = (f) => { for (const [k, v] of Object.entries(model.notes || {})) if (f === k || f.endsWith("/" + k)) return v; return ""; };
-// 6. File nodes under their groups, named relative to the group's common folder; counts bubble up.
+// 6. File nodes under their groups; counts bubble up.
+// A file box is named by its path inside the group's common folder, as long as that's short (4 parts, 32 characters).
+// Longer paths shrink to folder + name, or the class name alone for JVM/Apex files (Module/src/main/java/com/acme/…).
+// Only clashing names reach further up, with "…" for what's skipped: "webapp/…/Startup". The JVM layout folders
+// (src/main/java) never count, generic names (index, page, route, __init__) keep their folder, and a prefix every top-level module shares
+// ("OrderService-") is dropped. The full path stays in the tooltip.
+const JVM_LAYOUT = /(^|\/)src\/(main|test)\/(java|kotlin|scala|groovy|resources)(?=\/)/;
+const GENERIC = /^(index|page|layout|route|loading|error|template|default|not-found|mod|main|__init__|__main__|package-info|\+page|\+layout|\+server)$/i;
+const tops = [...new Set([...owner.keys()].filter((f) => f.includes("/")).map((f) => f.split("/")[0]))];
+let modPre = tops.length > 1 ? tops.reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); }) : "";
+modPre = modPre.slice(0, Math.max(modPre.search(/[-_.][^-_.]*$/) + 1, 0)); // cut back to a separator
+if (modPre.length < 3 || tops.includes(modPre.replace(/[-_.]$/, ""))) modPre = "";
+const segsOf = (f) => {
+  const s = f.replace(/\.\w+$/, "").replace(JVM_LAYOUT, "").split("/");
+  if (modPre && s.length > 1 && s[0].startsWith(modPre)) s[0] = s[0].slice(modPre.length);
+  return s;
+};
+const SHORT = { parts: 4, chars: 32 };
+const JVM_FILE = /\.(java|kt|scala|groovy|cls|trigger)$/; // the class name is the identity: no folder unless it clashes
+function fileNames(list) {
+  const segs = new Map(list.map((f) => [f, segsOf(f)]));
+  // folders every file in the group shares are left out, as before
+  let common = Infinity;
+  const all = [...segs.values()];
+  for (const s of all) { let i = 0; while (i < s.length - 1 && i < all[0].length - 1 && s[i] === all[0][i]) i++; common = Math.min(common, i); }
+  // the tail a name starts from: the path inside the group if short, else folder + name; generic names keep folders
+  const tailOf = (s, f) => {
+    const rel = s.length - common;
+    let t = rel <= SHORT.parts && s.slice(common).join("/").length <= SHORT.chars ? rel : JVM_FILE.test(f) ? 1 : Math.min(2, rel);
+    if (t === 1 && GENERIC.test(s[s.length - 1]) && s.length > 1) t = 2;
+    while (t > 1 && t < s.length && /^[[(@]/.test(s[s.length - t])) t++; // keep [param], (group), @slot folders with their parent
+    return t;
+  };
+  const name = new Map(), byTail = new Map();
+  for (const [f, s] of segs) { const t = tailOf(s, f), k = s.slice(-t).join("/"); name.set(f, k); (byTail.get(k) || byTail.set(k, []).get(k)).push([f, s, t]); }
+  for (const [k, clash] of byTail) {
+    if (clash.length < 2) continue;
+    for (const [f, s, t] of clash) {
+      let pick = null;
+      for (let d = t + 1; d <= s.length && !pick; d++) if (clash.every(([g, o]) => g === f || o[o.length - d] !== s[s.length - d])) pick = d;
+      if (!pick) name.set(f, s.join("/"));
+      else name.set(f, pick === t + 1 ? s.slice(-pick).join("/") : `${s[s.length - pick]}/…/${k}`);
+    }
+  }
+  // still the same (pathological layouts): fall back to the whole path
+  const seen = new Map(); for (const n of name.values()) seen.set(n, (seen.get(n) || 0) + 1);
+  for (const [f, n] of name) if (seen.get(n) > 1) name.set(f, f.replace(/\.\w+$/, ""));
+  return name;
+}
 const byGroup = new Map();
 for (const [f, g] of owner) (byGroup.get(g) || byGroup.set(g, []).get(g)).push(f);
 for (const [g, list] of byGroup) {
@@ -350,9 +398,10 @@ for (const [g, list] of byGroup) {
   let common = dirs[0];
   for (const d of dirs) { let i = 0; while (i < common.length && common[i] === d[i]) i++; common = common.slice(0, i); }
   const pre = common.length ? common.join("/") + "/" : "";
+  const names = fileNames(list);
   for (const f of list.sort()) {
     const text = src.get(f);
-    nodes.set(fid(f), { id: fid(f), parent: g, name: f.slice(pre.length).replace(/\.\w+$/, ""), summary: noteFor(f) || summaryOf(f, text), kind: "file", path: f, lines: text.split("\n").length, depth: nodes.get(g).depth + 1 });
+    nodes.set(fid(f), { id: fid(f), parent: g, name: names.get(f), summary: noteFor(f) || summaryOf(f, text), kind: "file", path: f, lines: text.split("\n").length, depth: nodes.get(g).depth + 1 });
   }
   if (pre) nodes.get(g).paths = [pre];
 }
