@@ -357,8 +357,23 @@ function side(r, other) {
 const curve = (x1, y1, dx1, dy1, x2, y2, dx2, dy2) => {
   const d = Math.hypot(x2 - x1, y2 - y1), c = Math.max(24, Math.min(160, d / 2.4));
   const p = [x1, y1, x1 + dx1 * c, y1 + dy1 * c, x2 + dx2 * c, y2 + dy2 * c, x2, y2];
-  return { d: `M${p[0]},${p[1]} C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}`, mx: 0.125 * p[0] + 0.375 * p[2] + 0.375 * p[4] + 0.125 * p[6], my: 0.125 * p[1] + 0.375 * p[3] + 0.375 * p[5] + 0.125 * p[7] };
+  return { d: `M${p[0]},${p[1]} C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}`, p };
 };
+const importLabels = new Set(["import", "imports", "test import", "module import"]);
+const labelMeasure = document.createElement("canvas").getContext("2d");
+labelMeasure.font = "500 12px Inter,sans-serif";
+function placeLabel(p, label, occupied) {
+  const w = Math.ceil(labelMeasure.measureText(label).width) + 16, h = 22;
+  for (const t of [0.5, 0.35, 0.65]) {
+    const u = 1 - t;
+    const at = (i) => u ** 3 * p[i] + 3 * u ** 2 * t * p[i + 2] + 3 * u * t ** 2 * p[i + 4] + t ** 3 * p[i + 6];
+    const x = at(0) - w / 2, y = at(1) - h / 2;
+    if (occupied.some((r) => x < r.x + r.w + 3 && x + w + 3 > r.x && y < r.y + r.h + 3 && y + h + 3 > r.y)) continue;
+    const rect = { x, y, w, h };
+    occupied.push(rect);
+    return rect;
+  }
+}
 // A gateway: the point on an open box's border where its arrows to one neighbour leave, lined up with that neighbour.
 function port(box, other) {
   const r = pos.get(box), o = pos.get(other);
@@ -409,6 +424,9 @@ function renderEdges() {
     const isHot = hot && (br.n === sel || br.box === sel || br.other === sel || hotTrunk(trunks.get(br.trunk)) && trunks.get(br.trunk).ends.has(sel) && br.n === sel);
     paths += `<path class="e br${isHot ? " hot" : ""}" stroke-width="${Math.min(2.2, 0.8 + Math.log2(br.w) * 0.3).toFixed(2)}" d="${c.d}"/>`;
   }
+  // Keep the entire closed card and the header of each open box clear.
+  const occupied = [];
+  for (const [id, r] of pos) if (id !== D.root) occupied.push(isOpen(id) ? { ...r, h: 50 } : r);
   for (const t of trunks.values()) {
     const [x1, y1, dx1, dy1] = end(t.a, t.b), [x2, y2, dx2, dy2] = end(t.b, t.a);
     const c = curve(x1, y1, dx1, dy1, x2, y2, dx2, dy2);
@@ -416,11 +434,12 @@ function renderEdges() {
     const ms = t.ba ? ' marker-start="url(#ah)"' : "", me = t.ab ? ' marker-end="url(#ah)"' : "";
     paths += `<path class="e${isHot ? " hot" : ""}${t.w <= 2 ? " weak" : ""}" stroke-width="${sw(t.w)}" d="${c.d}"${ms}${me}/>`;
     for (const [box, x, y] of [[t.a, x1, y1], [t.b, x2, y2]]) if (isOpen(box)) dots += `<circle class="gw${isHot ? " hot" : ""}" cx="${x}" cy="${y}" r="4.5"/>`;
-    const lab = [...t.l].slice(0, 2).join(" · ");
-    if (lab && ((zone(t.a) !== zone(t.b) && t.w > 2) || isHot)) {
-      const lw = lab.length * 6.6 + 14;
-      labels += `<g class="lb${isHot ? " hot" : ""}"><rect x="${c.mx - lw / 2}" y="${c.my - 11}" width="${lw}" height="22" rx="11"/><text x="${c.mx}" y="${c.my + 4}" text-anchor="middle">${esc(lab)}</text></g>`;
-    }
+    if (!isHot && (zone(t.a) === zone(t.b) || t.w <= 2)) continue;
+    const protocols = [...t.l].filter((label) => !importLabels.has(label));
+    const lab = (protocols.length ? protocols : isHot ? [...t.l] : []).slice(0, 2).join(" · ");
+    if (!lab) continue;
+    const r = placeLabel(c.p, lab, occupied);
+    if (r) labels += `<g class="lb${isHot ? " hot" : ""}"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="11"/><text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 4}" text-anchor="middle">${esc(lab)}</text></g>`;
   }
   if (chg) for (const [list, cls] of [[span.add, "nw"], [span.del, "gone"]]) {
     const seen = new Set();
@@ -445,6 +464,7 @@ function paintSelection() {
   const hot = sel ? hotSet() : new Set();
   document.body.classList.toggle("dim", !!sel);
   for (const [id, el] of els) { el.classList.toggle("hot", hot.has(id)); el.classList.toggle("sel", id === sel); }
+  if (tip.classList.contains("on") && els.has(tipFor)) showTip(tipFor);
   renderEdges();
 }
 function fitTo(r, pad = 40, maxK = 1.15) {
@@ -571,6 +591,19 @@ function showTip(id) {
   const cgHTML = cg ? `<div class="m">${[...cg.files.values()].slice(0, 8).map((f) => `${f.st === "A" ? "new " : f.st === "D" ? "deleted " : ""}${esc(f.p.split("/").pop())} +${f.add} −${f.del}`).join("<br>")}${cg.files.size > 8 ? `<br>…and ${cg.files.size - 8} more` : ""}</div>` : "";
   tip.innerHTML = cgHTML ? `<b>${esc(n.name)}</b><div class="m">+${cg.add} −${cg.del} in ${cg.files.size} file${cg.files.size === 1 ? "" : "s"}${n.kind === "file" ? " · Double-click for the diff" : ""}</div>${cgHTML}` : `<b>${esc(n.name)}</b>${n.summary ? `<p>${esc(n.summary)}</p>` : ""}${where || meta || how ? `<div class="m">${[meta, how].filter(Boolean).map(esc).join(" · ")}</div>${where}` : ""}`;
   for (const line of goImportLines(n, 4)) { const row = document.createElement("code"); row.textContent = line; tip.append(row); }
+  if (sel && !chains.get(id).includes(sel) && !chains.get(sel).includes(id)) {
+    const outgoing = new Set(), incoming = new Set();
+    for (const e of D.edges) {
+      const from = chains.get(e.s), to = chains.get(e.t);
+      if (from.includes(sel) && to.includes(id)) e.l.forEach((label) => outgoing.add(label));
+      else if (from.includes(id) && to.includes(sel)) e.l.forEach((label) => incoming.add(label));
+    }
+    for (const [from, to, labels] of [[sel, id, outgoing], [id, sel, incoming]]) if (labels.size) {
+      const row = document.createElement("p");
+      row.textContent = `${N.get(from).name} → ${N.get(to).name} · ${[...labels].join(" · ")}`;
+      tip.append(row);
+    }
+  }
   tip.classList.add("on");
 }
 stage.addEventListener("pointerleave", () => { tipFor = null; tip.classList.remove("on"); });
