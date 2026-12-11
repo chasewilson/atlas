@@ -16,19 +16,19 @@ test("custom extensions are mapped without an import scanner", (t) => {
   git("init", "-q");
   git("config", "user.name", "Atlas test");
   git("config", "user.email", "atlas-test@example.invalid");
-  write("main.go", "package main\n");
+  write("main.rs", "// Entry point\n");
   write("entry.js", 'import "./helper.js";\n');
   write("helper.js", "export const value = 1;\n");
-  git("add", "main.go", "entry.js", "helper.js");
+  git("add", "main.rs", "entry.js", "helper.js");
   git("commit", "-qm", "Add fixture files");
-  write("main.go", "package main\n\nfunc main() {}\n");
-  git("add", "main.go");
-  git("commit", "-qm", "Update Go file");
+  write("main.rs", "// Entry point\n\nfn main() {}\n");
+  git("add", "main.rs");
+  git("commit", "-qm", "Update Rust file");
 
   const model = {
     name: "Custom extensions",
     repo: ".",
-    extensions: [".go", ".js"],
+    extensions: [".rs", ".js"],
     root: { id: "world", name: "World", children: [{ id: "group", name: "Group", paths: ["**"] }] },
   };
   const modelPath = path.join(repo, "model.json");
@@ -38,11 +38,11 @@ test("custom extensions are mapped without an import scanner", (t) => {
   const html = fs.readFileSync(output, "utf8");
   const data = JSON.parse(html.split("const DATA=")[1].split("</script>")[0].trim().replace(/;$/, ""));
 
-  const go = data.nodes.find((node) => node.path === "main.go");
-  assert.equal(go.parent, "group");
-  assert.equal(go.lines, 4);
-  assert.ok(data.history.commits.some((commit) => commit.files.some((file) => file.p === "main.go" && file.st === "M")));
-  assert.ok(!data.edges.some((edge) => edge.s === go.id || edge.t === go.id));
+  const rust = data.nodes.find((node) => node.path === "main.rs");
+  assert.equal(rust.parent, "group");
+  assert.equal(rust.lines, 4);
+  assert.ok(data.history.commits.some((commit) => commit.files.some((file) => file.p === "main.rs" && file.st === "M")));
+  assert.ok(!data.edges.some((edge) => edge.s === rust.id || edge.t === rust.id));
   assert.ok(data.edges.some((edge) => edge.s === "f:entry.js" && edge.t === "f:helper.js"));
   assert.match(log, /1 other/);
 });

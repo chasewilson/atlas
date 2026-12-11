@@ -1,0 +1,9 @@
+go 1.22
+
+use (
+	./app
+	./app/nested
+	./library
+)
+
+replace example.org/adapter v1.2.0 => ./adapter
