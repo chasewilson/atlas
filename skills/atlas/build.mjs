@@ -535,7 +535,7 @@ const data = {
 };
 const tpl = fs.readFileSync(path.join(here, "viewer.html"), "utf8");
 fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, tpl.replace("/*__TITLE__*/", `${model.name} atlas`).replace("/*__DATA__*/null", JSON.stringify(data).replace(/</g, "\\u003c")));
+fs.writeFileSync(out, tpl.replace("/*__TITLE__*/", () => `${model.name} atlas`).replace("/*__DATA__*/null", () => JSON.stringify(data).replace(/</g, "\\u003c")));
 if (history?.diffs) fs.writeFileSync(path.join(path.dirname(out), "diffs.json"), JSON.stringify(diffs, (k, v) => (typeof v === "string" ? redact(v) : v)));
 if (source) fs.writeFileSync(path.join(path.dirname(out), "source.json"), JSON.stringify(source.files));
 else fs.rmSync(path.join(path.dirname(out), "source.json"), { force: true });
