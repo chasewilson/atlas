@@ -15,6 +15,14 @@ groups, then files.
 leaving an open box merge at a gateway dot on its border, labelled with how they talk (HTTPS, SQL, actions).
 Hover for one line about any box. Drag boxes wherever you like; Atlas remembers where you put them.
 
+**Browse by folder.** Choose **Folders** in the map view selector to explore mapped files in repository
+path order. **Architecture** shows the model's boxes, actors and services.
+
+- Double-click a folder to open it. A directory containing only one Go package opens directly to its files.
+  Select a box and hover over a connected box to read the relationship labels. Both views support the timeline and file diffs.
+- Set `"view": "folders"` in `.atlas/model.json` and rebuild to start new readers in Folders.
+  The browser remembers the reader's choice for each map. To link directly to a view, use `?view=folders` or `?view=architecture`.
+
 **See the database.** The datastore holds the real tables: columns, primary and foreign keys, and arrows from
 the code that uses each table. Reads Drizzle, JPA `@Entity`, SQL `CREATE TABLE` and Prisma.
 

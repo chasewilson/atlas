@@ -28,7 +28,10 @@ Files in this skill's folder (the base directory shown when this skill loads):
    where names don't explain themselves. For a large repo, sample: you need the shape, not every line.
 3. **Write `<repo>/.atlas/model.json`** (schema below). This is the work. Get it right:
    - **Group by meaning, not by folder.** "Loan rules: who can borrow what" beats "lib/". A group can
-     take files from several folders. Folders are only the source of the paths.
+     take files from several folders.
+   - **Folders view.** The viewer automatically groups mapped files by repository path. Set
+     `"view": "folders"` when the person wants to start there. They can switch to Architecture in the viewer.
+   - **Connections in the viewer.** Select a box, then hover over a connected box to read the relationship labels.
    - **Levels:** the system → containers a person would name (Frontend, Admin, Server, Database) → 3–8
      groups each → files. Nest a group only when it has 15+ files *and* clear parts.
    - **Words:** names are 1–3 words. Summaries are 10 words or fewer, say what the box *does*, and carry
