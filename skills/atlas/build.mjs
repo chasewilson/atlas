@@ -7,21 +7,25 @@
 // The repo is model.repo (relative to the model file), or the folder above .atlas/. The page goes beside the model.
 import fs from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { analyzeGo } from "./go.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+const localMode = args.includes("--local");
 const modelPath = args.find((a) => !a.startsWith("--"));
 if (!modelPath) { console.error("usage: node build.mjs <model.json> [--out file.html]"); process.exit(1); }
 const model = JSON.parse(fs.readFileSync(modelPath, "utf8"));
 const modelDir = path.dirname(path.resolve(modelPath));
-const repo = path.resolve(modelDir, (model.repo || "..").replace(/^~/, process.env.HOME));
+const repo = path.resolve(modelDir, localMode ? ".." : (model.repo || "..").replace(/^~/, process.env.HOME));
 const outArg = args.indexOf("--out");
 const out = outArg > -1 ? path.resolve(args[outArg + 1]) : path.join(modelDir, "atlas.html");
 
-const globRe = (g) => new RegExp("^" + g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$");
+// In e.g. **/*_test.go the directory wildcard already consumes the filename prefix.
+// Combining the adjacent wildcards avoids quadratic backtracking on long paths.
+const globRe = (g) => new RegExp("^" + g.replace(/\*\*\/\*(?=[^*/])/g, "**").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$");
 const LANG = { ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".java": "jvm", ".kt": "jvm", ".cls": "jvm", ".trigger": "jvm", ".py": "py", ".go": "go" };
 // Salesforce Apex reads like Java. .cls is also LaTeX's class file, so Apex only counts inside classes/ (and triggers/).
 const APEX_DIR = { ".cls": "classes", ".trigger": "triggers" };
@@ -34,6 +38,7 @@ const exclude = (model.exclude || []).map(globRe);
 const files = [], schemaFiles = [], goManifests = [];
 (function walk(dir) {
   for (const e of fs.readdirSync(path.join(repo, dir), { withFileTypes: true })) {
+    if (localMode && !e.isDirectory() && !e.isFile()) continue;
     const rel = dir ? `${dir}/${e.name}` : e.name;
     if (e.name.startsWith(".") || SKIP.includes(e.name) || exclude.some((r) => r.test(rel) || r.test(rel + "/"))) continue;
     if (e.isDirectory()) walk(rel);
@@ -71,9 +76,14 @@ for (const f of files) {
 // JS/TS: relative paths and tsconfig "paths" aliases (default "@/" -> repo root).
 // An alias key ending in "*" matches a prefix, any other key only itself; the longest key wins.
 const aliases = [{ key: "@/", wild: true, pre: "", post: "" }];
+function readConfig(name) {
+  const file = path.join(repo, name);
+  if (localMode && !fs.lstatSync(file).isFile()) throw new Error("Expected a regular config file");
+  return fs.readFileSync(file, "utf8");
+}
 try {
   // Comments are stripped outside strings only: path keys such as "@app/*" hold "/*".
-  const ts = JSON.parse(fs.readFileSync(path.join(repo, "tsconfig.json"), "utf8").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? "").replace(/,(\s*[}\]])/g, "$1"));
+  const ts = JSON.parse(readConfig("tsconfig.json").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? "").replace(/,(\s*[}\]])/g, "$1"));
   const base = ts.compilerOptions?.baseUrl || ".";
   for (const [k, v] of Object.entries(ts.compilerOptions?.paths || {})) {
     const target = path.posix.join(base, String(v[0])).replace(/^\.\//, "").replace(/^\.$/, ""), star = target.indexOf("*");
@@ -84,7 +94,7 @@ try {
 // Salesforce DX: each package directory in sfdx-project.json is one Apex namespace (force-app, 2gp-packages/<name>, …).
 let sfdxDirs = [];
 try {
-  sfdxDirs = JSON.parse(fs.readFileSync(path.join(repo, "sfdx-project.json"), "utf8")).packageDirectories.map((d) => String(d.path).replace(/^\.\//, "").replace(/\/+$/, "").replace(/^\.$/, "")).sort((a, b) => b.length - a.length);
+  sfdxDirs = JSON.parse(readConfig("sfdx-project.json")).packageDirectories.map((d) => String(d.path).replace(/^\.\//, "").replace(/\/+$/, "").replace(/^\.$/, "")).sort((a, b) => b.length - a.length);
 } catch {}
 const sfdxRootOf = (f) => sfdxDirs.find((d) => !d || f.startsWith(d + "/")) ?? (f.match(/^(?:(.*?)\/)?main\/default\//) || [])[1] ?? "";
 const pickRoot = (list, f) => list && (list.find((x) => x.root === sfdxRootOf(f)) || list[0]).f;
@@ -459,7 +469,7 @@ let history = null;
 const diffs = {};
 if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   const n = +(argVal("--commits") || 100), since = argVal("--since");
-  const log = git(["log", "--first-parent", "--diff-merges=first-parent", "-M", `-n${n}`, ...(since ? [`--since=${since}`] : []), "--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s", "--numstat", "--summary"]).toString();
+  const log = git(["rev-parse", "--verify", "HEAD"]) ? git(["log", "--first-parent", "--diff-merges=first-parent", "-M", `-n${n}`, ...(since ? [`--since=${since}`] : []), "--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s", "--numstat", "--summary"]).toString() : "";
   const placeOf = (p) => (owner.has(p) ? fid(p) : (leafRules.find((r) => r.res.some((re) => re.test(p))) || {}).id || null);
   // Fill c.files from `--numstat --summary` lines; changes outside the map only count.
   const readChanges = (c, rest) => {
@@ -499,7 +509,7 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
     for (const r of recs) {
       const ra = `refs/atlas/turns/${r.id}/a`, rb = `refs/atlas/turns/${r.id}/b`;
       const out_ = git(["diff", "--numstat", "--summary", "-M", ra, rb]); if (out_ == null) continue;
-      const c = { h: "t-" + r.id, sh: r.id.slice(-6), a: "Claude", d: r.t, s: r.prompt || "(no prompt)", sess: r.session, ra, rb, files: [], out: 0, edges: { add: [], del: [] } };
+      const c = { h: "t-" + r.id, sh: r.id.slice(-6), a: r.agent === "Codex" ? "Codex" : "Claude", d: r.t, s: r.prompt || "(no prompt)", sess: r.session, ra, rb, files: [], out: 0, edges: { add: [], del: [] } };
       Object.defineProperties(c, { base: { value: ra }, head: { value: rb }, turn: { value: true } });
       readChanges(c, out_.toString().split("\n"));
       if (c.files.length || c.out) turns.push(c);
@@ -574,7 +584,7 @@ function outline(f, text) {
   return text.split("\n").filter((l) => re.test(l) && l.trim().length > 2).slice(0, 40).map((l) => l.replace(/\s+$/, "").slice(0, 160)).join("\n");
 }
 let source = null;
-if (!args.includes("--no-source") && model.source !== false) {
+if (!args.includes("--no-source") && (localMode ? model.source === true : model.source !== false)) {
   const FILE_KB = 100, TOTAL = (+(argVal("--source-kb")) || 3072) * 1024;
   const deg = new Map();
   for (const e of fileEdges.values()) for (const x of [e.s, e.t]) if (x.startsWith("f:")) deg.set(x.slice(2), (deg.get(x.slice(2)) || 0) + e.w);
@@ -591,15 +601,25 @@ if (!args.includes("--no-source") && model.source !== false) {
 
 // 7. The page, and an index of file -> group for tools that map changes onto the map.
 const data = {
-  name: model.name, theme: model.theme, generated: new Date().toISOString().slice(0, 10),
+  name: model.name, theme: model.theme, local: localMode, generated: new Date().toISOString().slice(0, 10),
   root: model.root.id, open: model.open || [], history, source: source ? "source.json" : null,
   nodes: [...nodes.values()],
   edges: [...fileEdges.values()].map((e) => ({ s: e.s, t: e.t, w: e.w, l: [...e.labels] })),
 };
-const tpl = fs.readFileSync(path.join(here, "viewer.html"), "utf8");
+let tpl = fs.readFileSync(path.join(here, "viewer.html"), "utf8");
 fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, tpl.replace("/*__TITLE__*/", () => `${model.name} atlas`).replace("/*__DATA__*/null", () => JSON.stringify(data).replace(/</g, "\\u003c")));
+if (localMode) {
+  tpl = tpl.replace(/^<link [^>]*href="https:\/\/fonts\.googleapis\.com[^"]*"[^>]*>\n/gm, "")
+    .replace("https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js", "elk.js");
+  const elkDir = path.join(here, "vendor", "elkjs");
+  const license = fs.readFileSync(path.join(elkDir, "LICENSE.md"), "utf8");
+  const code = gunzipSync(fs.readFileSync(path.join(elkDir, "elk.bundled.js.gz")));
+  const notice = `/*! elkjs 0.9.3, source: https://github.com/kieler/elkjs/tree/0.9.3\n${license}\n*/\n`;
+  fs.writeFileSync(path.join(path.dirname(out), "elk.js"), Buffer.concat([Buffer.from(notice), code]));
+}
+fs.writeFileSync(out, tpl.replace("/*__TITLE__*/", () => `${model.name.replace(/</g, "&lt;")} atlas`).replace("/*__DATA__*/null", () => JSON.stringify(data).replace(/</g, "\\u003c")));
 if (history?.diffs) fs.writeFileSync(path.join(path.dirname(out), "diffs.json"), JSON.stringify(diffs, (k, v) => (typeof v === "string" ? redact(v) : v)));
+else fs.rmSync(path.join(path.dirname(out), "diffs.json"), { force: true });
 if (source) fs.writeFileSync(path.join(path.dirname(out), "source.json"), JSON.stringify(source.files));
 else fs.rmSync(path.join(path.dirname(out), "source.json"), { force: true });
 fs.writeFileSync(path.join(path.dirname(out), "index.json"), JSON.stringify(Object.fromEntries([...owner].sort()), null, 0));
@@ -613,7 +633,7 @@ console.log(`${files.length} files (${tables.size ? tables.size + " tables, " : 
 if (unowned.length) console.log("unplaced:\n  " + unowned.join("\n  "));
 if (bare.length) console.log(`no summary (add to "notes"): ${bare.length}\n  ` + bare.join("\n  "));
 if (warnings.length) console.log("warnings:\n  " + warnings.join("\n  "));
-if (history) { const ch = history.commits; console.log(`history: ${ch.length} commits${ch.length ? ` (${ch[0].d.slice(0, 10)} → ${ch[ch.length - 1].d.slice(0, 10)})` : ""}, ${ch.reduce((a, c) => a + c.files.length, 0)} file changes on the map, ${ch.reduce((a, c) => a + c.edges.add.length + c.edges.del.length, 0)} arrow changes, ${history.turns.length} Claude turns, diffs ${history.diffs ? Math.round(fs.statSync(path.join(path.dirname(out), "diffs.json")).size / 1024) + " KB" : "off"}`); }
+if (history) { const ch = history.commits; console.log(`history: ${ch.length} commits${ch.length ? ` (${ch[0].d.slice(0, 10)} → ${ch[ch.length - 1].d.slice(0, 10)})` : ""}, ${ch.reduce((a, c) => a + c.files.length, 0)} file changes on the map, ${ch.reduce((a, c) => a + c.edges.add.length + c.edges.del.length, 0)} arrow changes, ${history.turns.length} turns, diffs ${history.diffs ? Math.round(fs.statSync(path.join(path.dirname(out), "diffs.json")).size / 1024) + " KB" : "off"}`); }
 console.log(source ? `source for Ask: ${source.full} files in full, ${source.outl} as outlines, ${source.kb} KB${masked ? `, ${masked} secret-looking values masked` : ""}` : "source for Ask: off");
 if (args.includes("--summary")) {
   // connections between groups (files rolled up), strongest first: the check that the grouping tells a true story

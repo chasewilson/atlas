@@ -1,0 +1,17 @@
+{
+  "description": "Record changes in Codex turns and rebuild existing local Atlas maps.",
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{
+      "type": "command",
+      "command": "node \"$PLUGIN_ROOT/codex/turn.mjs\"",
+      "commandWindows": "node \"%PLUGIN_ROOT%/codex/turn.mjs\"",
+      "timeout": 90
+    }] }],
+    "Stop": [{ "hooks": [{
+      "type": "command",
+      "command": "node \"$PLUGIN_ROOT/codex/turn.mjs\"",
+      "commandWindows": "node \"%PLUGIN_ROOT%/codex/turn.mjs\"",
+      "timeout": 600
+    }] }]
+  }
+}
