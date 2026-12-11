@@ -10,6 +10,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { analyzeGo } from "./go.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -25,7 +26,7 @@ const out = outArg > -1 ? path.resolve(args[outArg + 1]) : path.join(modelDir, "
 // In e.g. **/*_test.go the directory wildcard already consumes the filename prefix.
 // Combining the adjacent wildcards avoids quadratic backtracking on long paths.
 const globRe = (g) => new RegExp("^" + g.replace(/\*\*\/\*(?=[^*/])/g, "**").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$");
-const LANG = { ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".java": "jvm", ".kt": "jvm", ".cls": "jvm", ".trigger": "jvm", ".py": "py" };
+const LANG = { ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".java": "jvm", ".kt": "jvm", ".cls": "jvm", ".trigger": "jvm", ".py": "py", ".go": "go" };
 // Salesforce Apex reads like Java. .cls is also LaTeX's class file, so Apex only counts inside classes/ (and triggers/).
 const APEX_DIR = { ".cls": "classes", ".trigger": "triggers" };
 const isApex = (f) => { const d = APEX_DIR[path.extname(f)]; return !!d && f.split("/").slice(0, -1).includes(d); };
@@ -34,14 +35,19 @@ const SKIP = ["node_modules", "dist", "build", "target", "out", ".next", "covera
 const exclude = (model.exclude || []).map(globRe);
 
 // 1. Files
-const files = [];
+const files = [], schemaFiles = [], goManifests = [];
 (function walk(dir) {
   for (const e of fs.readdirSync(path.join(repo, dir), { withFileTypes: true })) {
     if (localMode && !e.isDirectory() && !e.isFile()) continue;
     const rel = dir ? `${dir}/${e.name}` : e.name;
     if (e.name.startsWith(".") || SKIP.includes(e.name) || exclude.some((r) => r.test(rel) || r.test(rel + "/"))) continue;
     if (e.isDirectory()) walk(rel);
-    else if (exts.includes(path.extname(e.name)) && !e.name.endsWith(".d.ts") && (!APEX_DIR[path.extname(e.name)] || isApex(rel))) files.push(rel);
+    else {
+      if (/\.(sql|prisma)$/.test(e.name)) schemaFiles.push(rel);
+      if (e.isFile() && (e.name === "go.mod" || e.name === "go.work")) goManifests.push(rel);
+      if (e.name.endsWith(".go") && !e.isFile()) continue;
+      if (exts.includes(path.extname(e.name)) && !e.name.endsWith(".d.ts") && (!APEX_DIR[path.extname(e.name)] || isApex(rel))) files.push(rel);
+    }
   }
 })("");
 const fileSet = new Set(files);
@@ -237,16 +243,7 @@ for (const f of files) {
     addTable({ name, columns: cols, refs, file: f, sym: cls, entity: true });
   }
 }
-// SQL migrations and Prisma schemas live outside the code files, so walk for them separately.
-const schemaFiles = [];
-(function walk(dir) {
-  for (const e of fs.readdirSync(path.join(repo, dir), { withFileTypes: true })) {
-    if (localMode && !e.isDirectory() && !e.isFile()) continue;
-    const rel = dir ? `${dir}/${e.name}` : e.name;
-    if (e.name.startsWith(".") || SKIP.includes(e.name) || exclude.some((r) => r.test(rel) || r.test(rel + "/"))) continue;
-    if (e.isDirectory()) walk(rel); else if (/\.(sql|prisma)$/.test(e.name)) schemaFiles.push(rel);
-  }
-})("");
+// SQL migrations and Prisma schemas were collected alongside source files.
 for (const f of schemaFiles.sort()) {
   const text = fs.readFileSync(path.join(repo, f), "utf8");
   if (f.endsWith(".sql")) for (const m of text.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?(?:["`]?\w+["`]?\.)?["`]?(\w+)["`]?\s*\(/gi)) {
@@ -304,17 +301,27 @@ const addEdge = (s, t, label, w = 1) => {
 };
 const fid = (f) => "f:" + f;
 const labelFor = (from, to) => { for (const r of model.labels || []) if (globRe(r.from).test(from) && globRe(r.to).test(to) && (!r.contains || src.get(from).includes(r.contains))) return r.label; return null; };
+const go = analyzeGo(repo, src, owner, nodes, goManifests);
+for (const { s, t, from, dir, released } of go.edges) {
+  const label = labelFor(from, dir + "/") || (from.endsWith("_test.go") ? "test import" : released ? "module import" : "import");
+  addEdge(s, t, label);
+  if (released && label !== "module import") addEdge(s, t, "module import", 0);
+}
 const usedExternal = new Set();
 for (const f of files) {
   if (!owner.has(f)) continue;
-  const text = src.get(f), { local, external } = scanImports(f, text);
+  const text = src.get(f), { local, external } = go.byFile.has(f) ? { local: [], external: go.external.get(f) || [] } : scanImports(f, text);
   for (const r of local) if (owner.has(r)) addEdge(fid(f), fid(r), labelFor(f, r));
   for (const x of externals) {
     const d = x.detect;
     const byPkg_ = (d.packages || []).some((p) => external.some((k) => globRe(p).test(k)));
     const byHost = d.hosts && new RegExp(`https?://[^\\s"'\`]*(${d.hosts})`).test(text);
     const byText = d.text && new RegExp(d.text).test(text);
-    if (byPkg_ || byHost || byText) { addEdge(fid(f), x.id, d.label || "HTTPS"); usedExternal.add(x.id); }
+    if (byPkg_ || byHost || byText) {
+      const pkg = go.byFile.get(f);
+      if (!pkg || !fileEdges.has(pkg + "|" + x.id)) addEdge(pkg || fid(f), x.id, d.label || "HTTPS");
+      usedExternal.add(x.id);
+    }
   }
   if (model.framework === "next" && f.startsWith("app/") && !f.startsWith("app/api/"))
     for (const m of text.matchAll(/['"`]\/api\/([a-z0-9-]+)/g)) {
@@ -415,7 +422,8 @@ for (const [g, list] of byGroup) {
   const names = fileNames(list);
   for (const f of list.sort()) {
     const text = src.get(f);
-    nodes.set(fid(f), { id: fid(f), parent: g, name: names.get(f), summary: noteFor(f) || summaryOf(f, text), kind: "file", path: f, lines: text.split("\n").length, depth: nodes.get(g).depth + 1 });
+    const parent = go.parents.get(f) || g;
+    nodes.set(fid(f), { id: fid(f), parent, name: names.get(f), summary: noteFor(f) || summaryOf(f, text), kind: "file", path: f, lines: text.split("\n").length, depth: nodes.get(parent).depth + 1 });
   }
   if (pre) nodes.get(g).paths = [pre];
 }
@@ -510,7 +518,7 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   const all = [...commits, ...turns];
   // arrows before/after, for changed code files only, read in one batch through git cat-file
   const want = [];
-  for (const c of all) for (const f of c.files) if (langOf(f.p)) { want.push(`${c.head}:${f.p}`, `${c.base}:${f.from || f.p}`); }
+  for (const c of all) for (const f of c.files) if (importsOf[langOf(f.p)]) { want.push(`${c.head}:${f.p}`, `${c.base}:${f.from || f.p}`); }
   const blobs = new Map();
   if (want.length) {
     const buf = git(["cat-file", "--batch"], want.join("\n") + "\n");
@@ -524,7 +532,7 @@ if (!args.includes("--no-history") && git(["rev-parse", "--git-dir"])) {
   }
   const nodeOfPath = (p) => placeOf(p);
   for (const c of all) for (const f of c.files) {
-    if (!langOf(f.p)) continue;
+    if (!importsOf[langOf(f.p)]) continue;
     const imp = (t, p) => (t == null ? new Set() : new Set(scanImports(p, t).local.map(nodeOfPath).filter(Boolean)));
     const after = imp(blobs.get(`${c.head}:${f.p}`), f.p), before = imp(blobs.get(`${c.base}:${f.from || f.p}`), f.from || f.p);
     const me = f.n;
@@ -566,6 +574,7 @@ function redact(t) {
   return t.replace(SECRET_KV, (m, k, q, v) => (/^(process\.env|import\.meta|\$\{)/.test(v) ? m : (masked++, `${k}${q}[secret removed]${q}`)));
 }
 const DECL = {
+  go: /^(?:func|type|var|const)\s/,
   js: /^\s*(export\s+(default\s+)?)?(async\s+)?(function\*?|class|interface|type|enum|const|let)\s+[\w$]+|^\s*export\s+\{|^\s*(public|private|protected|static|async|get|set)?\s*[\w$]+\s*\([^)]*\)\s*[:{]/,
   jvm: /^\s*(@\w+|((public|private|protected|internal|static|final|abstract|open|data|override|suspend)\s+)*(class|interface|enum|record|object|fun|val|var|void|[A-Z][\w<>,\[\] ?]*)\s+\w+\s*[({=:<]?)/,
   py: /^\s*(async\s+)?(def|class)\s+\w+|^[A-Z_][A-Z0-9_]*\s*=/,
@@ -628,7 +637,7 @@ if (history) { const ch = history.commits; console.log(`history: ${ch.length} co
 console.log(source ? `source for Ask: ${source.full} files in full, ${source.outl} as outlines, ${source.kb} KB${masked ? `, ${masked} secret-looking values masked` : ""}` : "source for Ask: off");
 if (args.includes("--summary")) {
   // connections between groups (files rolled up), strongest first: the check that the grouping tells a true story
-  const g = (id) => { let n = nodes.get(id); while (n.kind === "file") n = nodes.get(n.parent); return n.id; };
+  const g = (id) => { let n = nodes.get(id); while (n.kind === "file" || n.kind === "package") n = nodes.get(n.parent); return n.id; };
   const agg = new Map();
   for (const e of fileEdges.values()) { const a = g(e.s), b = g(e.t); if (a !== b) agg.set(a + " -> " + b, (agg.get(a + " -> " + b) || 0) + e.w); }
   console.log("connections:\n  " + [...agg].sort((x, y) => y[1] - x[1]).slice(0, 40).map(([k, w]) => `${k}  ${w}`).join("\n  "));

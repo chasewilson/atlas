@@ -11,7 +11,7 @@ box in place, arrows attach to the deepest open box, and arrows leaving an open 
 its border. Hovering shows one line. Your job is the **meaning**. The builder works out the **facts**.
 
 Files in this skill's folder (the base directory shown when this skill loads):
-- `build.mjs`: scans the repo (JS/TS, Java/Kotlin, Python, and Apex classes/triggers and Lightning Web
+- `build.mjs`: scans the repo (JS/TS, Java/Kotlin, Go, Python, and Apex classes/triggers and Lightning Web
   Components for Salesforce DX), places every file in your groups, derives arrows
   from real imports, detects outside services, and writes `atlas.html` + `index.json` beside the model.
 - `viewer.html`: the page. **Don't restyle or edit it** for a single repo.
@@ -23,7 +23,7 @@ Files in this skill's folder (the base directory shown when this skill loads):
 1. **Find the repo** (argument, or the current directory). If `<repo>/.atlas/model.json` exists, this is a
    refresh: skip to step 4, then fix whatever the build reports (new files unplaced, groups now empty).
 2. **Survey, quickly.** List the folders with file counts, read the dependency manifest (package.json,
-   build.gradle, pom.xml, pyproject/requirements), find entry points, routes and scheduled jobs, and grep for
+   build.gradle, pom.xml, go.mod/go.work, pyproject/requirements), find entry points, routes and scheduled jobs, and grep for
    outside hosts (`https?://`), env var names (names only, never values), and DB clients. Read file headers
    where names don't explain themselves. For a large repo, sample: you need the shape, not every line.
 3. **Write `<repo>/.atlas/model.json`** (schema below). This is the work. Get it right:
@@ -119,6 +119,9 @@ Kinds: `world` (the canvas), `actor`, `system`, `container`, `group` (default be
 `outside`, `external`. Files are added automatically. Java/Kotlin package globs use dots:
 `"packages": ["software.amazon.awssdk.*"]`. A datastore with no files of its own can use `detect` (for example
 `"text": "JpaRepository<"`).
+
+**Go:** package boxes link callers to the packages they import. The builder reads module and workspace manifests
+without running Go. Tests and tagged sources contribute edges by default. See [Go package maps](../../docs/go.md).
 
 **Salesforce DX:** each package directory in `sfdx-project.json` (`force-app`, `2gp-packages/<name>`, …) is one
 Apex namespace. A class links to the classes in its own namespace whose names it uses. LWC `c/…` and

@@ -551,6 +551,12 @@ function hover(ev) {
   if (id !== tipFor) { tipFor = id; tip.classList.remove("on"); clearTimeout(tipTimer); if (id) tipTimer = setTimeout(() => showTip(id), 280); }
   if (tip.classList.contains("on") || id) { const x = Math.min(ev.clientX + 16, innerWidth - tip.offsetWidth - 12), y = ev.clientY + 18 + tip.offsetHeight > innerHeight ? ev.clientY - tip.offsetHeight - 12 : ev.clientY + 18; tip.style.left = x + "px"; tip.style.top = y + "px"; }
 }
+function goImportLines(n, limit = Infinity) {
+  if (!n.goImports) return [];
+  const labels = { standard: "Standard library", thirdParty: "Third-party imports", unresolved: "Unresolved repository imports", cgo: "cgo" };
+  return Object.entries(n.goImports).filter(([, paths]) => paths.length).map(([k, paths]) =>
+    labels[k] + " · " + paths.slice(0, limit).join(", ") + (paths.length > limit ? ` … (+${paths.length - limit})` : ""));
+}
 function showTip(id) {
   const n = N.get(id);
   let meta = "";
@@ -564,6 +570,7 @@ function showTip(id) {
   const cg = chg?.get(id);
   const cgHTML = cg ? `<div class="m">${[...cg.files.values()].slice(0, 8).map((f) => `${f.st === "A" ? "new " : f.st === "D" ? "deleted " : ""}${esc(f.p.split("/").pop())} +${f.add} −${f.del}`).join("<br>")}${cg.files.size > 8 ? `<br>…and ${cg.files.size - 8} more` : ""}</div>` : "";
   tip.innerHTML = cgHTML ? `<b>${esc(n.name)}</b><div class="m">+${cg.add} −${cg.del} in ${cg.files.size} file${cg.files.size === 1 ? "" : "s"}${n.kind === "file" ? " · Double-click for the diff" : ""}</div>${cgHTML}` : `<b>${esc(n.name)}</b>${n.summary ? `<p>${esc(n.summary)}</p>` : ""}${where || meta || how ? `<div class="m">${[meta, how].filter(Boolean).map(esc).join(" · ")}</div>${where}` : ""}`;
+  for (const line of goImportLines(n, 4)) { const row = document.createElement("code"); row.textContent = line; tip.append(row); }
   tip.classList.add("on");
 }
 stage.addEventListener("pointerleave", () => { tipFor = null; tip.classList.remove("on"); });
@@ -755,7 +762,7 @@ async function codeContext(id, budget) {
   for (const f of picks) {
     const p = N.get(f).path, s = src[p]; if (!s) continue;
     if (s.t && s.t.length <= fullLeft && s.t.length <= left) { parts.push(`=== ${p} (full) ===\n${s.t}`); fullLeft -= s.t.length; left -= s.t.length; full++; continue; }
-    const o = (s.o ?? s.t.split("\n").filter((l) => /^\s*(export|async|function|class|interface|type|def|public|private|protected|fun|val|const)\b/.test(l)).join("\n")).split("\n").slice(0, olines).map((l) => l.slice(0, 140)).join("\n");
+    const o = (s.o ?? s.t.split("\n").filter((l) => /^\s*(export|async|function|class|interface|type|def|public|private|protected|fun|func|var|val|const)\b/.test(l)).join("\n")).split("\n").slice(0, olines).map((l) => l.slice(0, 140)).join("\n");
     if (o && o.length + 40 <= left) { parts.push(`=== ${p} (outline: declarations only) ===\n${o}`); left -= o.length + 40; outl++; }
     else named.push(p);
   }
@@ -786,6 +793,7 @@ function context(id) {
   const n = N.get(id), lines = [`Codebase: ${D.name}`, `Box: ${pathOf(id)} [${n.kind}]`];
   if (n.summary) lines.push(`Summary: ${n.summary}`);
   if (n.path) lines.push(`Path: ${n.path}`);
+  if (n.goImports) lines.push(`Go package: ${n.paths[0]}`, ...goImportLines(n));
   if (n.columns) lines.push("Columns: " + n.columns.map((c) => `${c.n} ${c.t}${c.k ? " " + c.k : ""}`).join("; "));
   const kidsOf = (kids.get(id) || []).map((x) => N.get(x));
   if (kidsOf.length) lines.push("Inside:\n" + kidsOf.map((k) => `- ${k.name}${k.summary ? ": " + k.summary : ""}${k.files ? ` (${k.files} files)` : ""}${k.columns ? ` (${k.columns.length} columns)` : ""}`).join("\n"));
