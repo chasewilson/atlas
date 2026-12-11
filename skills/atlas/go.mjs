@@ -179,8 +179,11 @@ export function analyzeGo(repo, src, owner, nodes, manifestFiles) {
     const m = manifest(repo, file, fs.readFileSync(path.join(repo, file), "utf8"));
     (file.endsWith("go.mod") ? modules : works).set(m.dir, m);
   }
-  const canonical = new Map();
-  for (const m of modules.values()) if (m.module) canonical.set(m.module, canonical.has(m.module) ? null : m.dir);
+  const declaredRoots = new Map();
+  for (const m of modules.values()) if (m.module) {
+    if (!declaredRoots.has(m.module)) declaredRoots.set(m.module, []);
+    declaredRoots.get(m.module).push(m.dir);
+  }
   for (const work of works.values()) {
     const members = work.uses.map(dir => modules.get(dir)).filter(m => m?.module);
     const ctx = bindings(members, work, modules);
@@ -205,17 +208,27 @@ export function analyzeGo(repo, src, owner, nodes, manifestFiles) {
     if (!dirModules.has(dir)) dirModules.set(dir, ancestor(dir, modules));
     return dirModules.get(dir);
   };
+  function uniquePackage(roots, subpath) {
+    let candidate;
+    for (const root of roots) {
+      const dir = join(root, subpath);
+      if (moduleFor(dir)?.dir !== root || !byDir.has(dir)) continue;
+      const pkg = byDir.get(dir);
+      if (!pkg || candidate) return null;
+      candidate = pkg;
+    }
+    return candidate;
+  }
   function resolve(ctx, spec) {
     if (ctx?.resolutions.has(spec)) return ctx.resolutions.get(spec);
     let result;
     for (let prefix = spec; ctx && prefix !== "."; prefix = dirname(prefix)) {
       if (!ctx.roots.has(prefix)) continue;
       const released = ctx.releases.has(prefix);
-      const root = released ? canonical.get(prefix) : ctx.roots.get(prefix);
-      if (root == null || !modules.has(root)) { result = "thirdParty"; break; }
-      const dir = join(root, spec.slice(prefix.length + 1));
-      const pkg = moduleFor(dir)?.dir === root && byDir.get(dir);
-      result = pkg ? { pkg, released } : released ? "thirdParty" : "unresolved";
+      const root = ctx.roots.get(prefix);
+      const roots = released ? declaredRoots.get(prefix) || [] : modules.has(root) ? [root] : [];
+      const pkg = uniquePackage(roots, spec.slice(prefix.length + 1));
+      result = pkg ? { pkg, released } : released || !roots.length ? "thirdParty" : "unresolved";
       break;
     }
     // Go reserves paths without a dot in the first component for the standard library.

@@ -138,6 +138,8 @@ replace example.org/app/nested => ../../outside`);
   assert.deepEqual(dependency?.l, ["module import"]);
   assert.deepEqual(packageEdges(data), [["library_test", "library", 1], ["main", "library", 1]]);
   put("copy/go.mod", "module example.org/library\n");
+  data = run("--no-history");
+  assert.deepEqual(data.edges.find(e => e.s === dependency.s && e.t === dependency.t)?.l, ["module import"]);
   put("copy/library.go", "package library\n");
   data = run("--no-history");
   assert.ok(!packageEdges(data).some(([s, t]) => s === "main" && t === "library"));
