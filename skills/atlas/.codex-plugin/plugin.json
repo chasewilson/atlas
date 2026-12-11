@@ -1,6 +1,6 @@
 {
   "name": "atlas",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build and explore local codebase maps with Git history and Codex turn diffs.",
   "license": "MIT",
   "skills": "./codex/skills/",

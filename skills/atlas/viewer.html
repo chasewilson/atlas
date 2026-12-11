@@ -32,8 +32,8 @@
 [data-theme=neon] .k-system,[data-theme=neon] .k-container{box-shadow:0 0 14px -4px color-mix(in srgb,var(--line) 70%,transparent)}
 [data-theme=neon] .k-system.open,[data-theme=neon] .k-container.open{box-shadow:0 0 22px -8px color-mix(in srgb,var(--line) 60%,transparent)}
 [data-theme=neon] .e.nw,[data-theme=neon] .e.hot{filter:drop-shadow(0 0 3px var(--acc))}
-#theme{font:500 14px Inter,sans-serif;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
-#theme:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#view,#theme{font:500 14px Inter,sans-serif;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
+#view:focus-visible,#theme:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
@@ -168,6 +168,13 @@ svg#edges.hide{opacity:0}
 #zin,#zout{min-width:40px;padding:0!important;font-size:20px!important}
 #zin{margin-right:6px}
 #ui button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:820px){
+  #ui{max-width:calc(100vw - 20px);right:10px;bottom:8px;gap:4px;overflow-x:auto}
+  #ui>*{flex:none}
+  #ui button{padding:0 8px}
+  #tl{right:12px;bottom:58px}
+  #cap{bottom:104px}.two #cap{bottom:134px}
+}
 #hint{position:fixed;left:16px;bottom:22px;color:var(--mute);font-size:13px;z-index:5;transition:opacity .4s}
 #load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){.n,#world.ease,svg#edges{transition:none}}
@@ -183,30 +190,45 @@ svg#edges.hide{opacity:0}
 <div id="cap"><b id="capT"></b><span id="capM"></span><button id="openChg" type="button">Open changes</button></div>
 <div id="tl"><div id="lanes"><div class="lane" id="laneT"><span class="lbl">Turns</span><div id="tticks" class="ticks t" role="toolbar" aria-label="Coding assistant turns"></div></div><div class="lane" id="laneC"><span class="lbl">Commits</span><div id="ticks" class="ticks" role="toolbar" aria-label="Commits"></div></div></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
 <div id="diff" role="dialog" aria-label="Diff"><header><b id="diffT"></b><a id="diffEd" href="#" rel="noopener">Open in VS Code</a><button id="diffCp" type="button">Copy git command</button><button id="diffAsk" type="button">Ask</button><button class="x" id="diffX" type="button" aria-label="Close">×</button></header><pre id="diffB"></pre></div>
-<div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><select id="theme" aria-label="Colour theme" title="Colour theme (T)"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option><option value="pastel">Pastel</option><option value="blueprint">Blueprint</option><option value="neon">Neon</option></select><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
+<div id="ui"><select id="view" aria-label="Map view" title="Map view" disabled><option value="architecture">Architecture</option><option value="folders">Folders</option></select><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><select id="theme" aria-label="Colour theme" title="Colour theme (T)"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option><option value="pastel">Pastel</option><option value="blueprint">Blueprint</option><option value="neon">Neon</option></select><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
 <script>const DATA=/*__DATA__*/null</script>
 <script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
 <script>
 {
-const D = DATA, elk = new ELK();
-const N = new Map(D.nodes.map((n) => [n.id, n]));
-const kids = new Map();
-for (const n of D.nodes) if (n.parent) (kids.get(n.parent) || kids.set(n.parent, []).get(n.parent)).push(n.id);
-const chain = (id) => { const c = []; for (let n = N.get(id); n; n = N.get(n.parent)) c.unshift(n.id); return c; };
-const chains = new Map(D.nodes.map((n) => [n.id, chain(n.id)]));
-const KEY = "atlas:" + D.name;
-let open = new Set([D.root, ...D.open]);
-// Boxes always start closed. What's remembered is where you put things: positions relative to the parent box.
-let placed = {};
-try { placed = JSON.parse(localStorage.getItem(KEY + ":placed") || "{}") || {}; } catch {}
-const save = () => { try { localStorage.setItem(KEY + ":placed", JSON.stringify(placed)); } catch {} };
+/*__FOLDERS__*/
+const elk = new ELK(), viewSel = document.getElementById("view");
+const KEY = "atlas:" + DATA.name;
+const openViews = new Map(), BANDS = 8;
+let D, N, kids, chains, bandOf, open, placed, view, folders;
+function saved(key) { try { return localStorage.getItem(KEY + key); } catch { return null; } }
+const placementKey = () => view === "folders" ? ":folders:placed" : ":placed";
+const save = () => { try { localStorage.setItem(KEY + placementKey(), JSON.stringify(placed)); } catch {} };
+function useView(mode) {
+  view = mode;
+  D = mode === "folders" ? (folders ??= folderView(DATA)) : DATA;
+  N = new Map(D.nodes.map(n => [n.id, n]));
+  kids = new Map(); chains = new Map(); bandOf = new Map();
+  for (const n of D.nodes) {
+    if (n.parent) (kids.get(n.parent) || kids.set(n.parent, []).get(n.parent)).push(n.id);
+    const c = [];
+    for (let a = n; a; a = N.get(a.parent)) c.unshift(a.id);
+    chains.set(n.id, c);
+    const k = c[Math.min(3, c.length - 1)];
+    if (!bandOf.has(k)) bandOf.set(k, bandOf.size % BANDS);
+    bandOf.set(n.id, bandOf.get(k));
+  }
+  open = openViews.get(mode) || new Set([D.root, ...D.open]);
+  placed = {};
+  try { placed = JSON.parse(saved(placementKey()) || "{}") || {}; } catch {}
+  viewSel.value = mode;
+}
+useView([new URLSearchParams(location.search).get("view"), saved(":view"), DATA.view, "architecture"]
+  .find(mode => mode === "architecture" || mode === "folders"));
 const canOpen = (id) => (kids.get(id) || []).length > 0;
 const isOpen = (id) => open.has(id) && canOpen(id);
 const visible = (id) => chains.get(id).slice(0, -1).every(isOpen);
 // The box an edge end is drawn at: the first closed box on the way down to it.
 const rep = (id) => { for (const a of chains.get(id)) if (!isOpen(a)) return a; return id; };
-const BANDS = 8, bandOf = new Map();
-for (const n of D.nodes) { const c = chains.get(n.id), k = c[Math.min(3, c.length - 1)]; if (!bandOf.has(k)) bandOf.set(k, bandOf.size % BANDS); bandOf.set(n.id, bandOf.get(k)); }
 const zone = (id) => chains.get(id)[Math.min(2, chains.get(id).length - 1)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const kilo = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
@@ -216,6 +238,7 @@ const TROWS = 4;
 function size(n) {
   if (n.kind === "table") { const c = n.columns.length, rows = wide.has(n.id) ? c : Math.min(c, TROWS) + (c > TROWS ? 1 : 0); return [230, 34 + rows * 20 + 8]; }
   if (n.kind === "file") return [Math.min(360, Math.max(120, fileLabel(n).length * 8.4 + 36)), 36];
+  if (view === "folders" && (n.kind === "folder" || n.kind === "package")) return [Math.max(124, Math.min(400, n.name.length * 9 + 32)), 52];
   if (n.kind === "actor") return [Math.max(120, n.name.length * 10 + 48), 40];
   if (n.kind === "external") return [184, 66];
   return [214, 76];
@@ -261,7 +284,12 @@ let pos = new Map(), els = new Map(), cam = { x: 0, y: 0, k: 1 }, sel = null, bu
 const applyCam = (ease) => { world.classList.toggle("ease", !!ease); world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.k})`; };
 
 let raw = null;
-async function layout() { raw = await elk.layout(graph()); return place(); }
+async function layout() {
+  raw = view === "folders"
+    ? folderLayout(D.root, id => isOpen(id) ? kids.get(id) : [], id => size(N.get(id)), Math.max(1, innerWidth / Math.max(250, innerHeight - 130)))
+    : await elk.layout(graph());
+  return place();
+}
 // ELK's positions, overridden by hand placements; an open box grows to hold whatever was dragged past its edge.
 function place() {
   const rel = new Map();
@@ -275,7 +303,7 @@ function place() {
       return r;
     });
     // boxes never overlap: the bigger one stays, the smaller one is pushed out the shortest way
-    const G = 24;
+    const G = view === "folders" ? 14 : 24;
     for (let pass = 0; pass < 30; pass++) {
       let moved = false;
       for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
@@ -330,7 +358,7 @@ function renderNodes() {
     el.style.setProperty("--heat", cg ? Math.min(1, Math.log10(1 + cg.add + cg.del) / Math.log10(1 + chgMax)).toFixed(2) : 0);
     el.className = `n k-${n.kind}${cg ? " chg" : ""}${cg?.added ? " added" : ""}${isOpen(id) ? " open" : ""}${canOpen(id) && !isOpen(id) ? " can" : ""}${fresh ? " new" : ""}${sel === id ? " sel" : ""}`;
     el.style.zIndex = chains.get(id).length;
-    if (fresh) el.style.setProperty("--band", `var(--b${bandOf.get(id)})`);
+    el.style.setProperty("--band", `var(--b${bandOf.get(id)})`);
     el.innerHTML = nodeHTML(n);
     const go = () => Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
     if (fresh) { void el.offsetWidth; requestAnimationFrame(() => { go(); el.classList.remove("new"); }); } else go();
@@ -340,6 +368,7 @@ function renderNodes() {
 function visibleEdges() {
   const m = new Map();
   for (const e of D.edges) {
+    if (view === "folders" && sel && chains.get(e.s).includes(sel) === chains.get(e.t).includes(sel)) continue;
     const s = rep(e.s), t = rep(e.t);
     if (s === t || !pos.has(s) || !pos.has(t) || chains.get(t).includes(s) || chains.get(s).includes(t)) continue;
     const fwd = s < t, k = fwd ? s + "|" + t : t + "|" + s;
@@ -357,8 +386,23 @@ function side(r, other) {
 const curve = (x1, y1, dx1, dy1, x2, y2, dx2, dy2) => {
   const d = Math.hypot(x2 - x1, y2 - y1), c = Math.max(24, Math.min(160, d / 2.4));
   const p = [x1, y1, x1 + dx1 * c, y1 + dy1 * c, x2 + dx2 * c, y2 + dy2 * c, x2, y2];
-  return { d: `M${p[0]},${p[1]} C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}`, mx: 0.125 * p[0] + 0.375 * p[2] + 0.375 * p[4] + 0.125 * p[6], my: 0.125 * p[1] + 0.375 * p[3] + 0.375 * p[5] + 0.125 * p[7] };
+  return { d: `M${p[0]},${p[1]} C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}`, p };
 };
+const importLabels = new Set(["import", "imports", "test import", "module import"]);
+const labelMeasure = document.createElement("canvas").getContext("2d");
+labelMeasure.font = "500 12px Inter,sans-serif";
+function placeLabel(p, label, occupied) {
+  const w = Math.ceil(labelMeasure.measureText(label).width) + 16, h = 22;
+  for (const t of [0.5, 0.35, 0.65]) {
+    const u = 1 - t;
+    const at = (i) => u ** 3 * p[i] + 3 * u ** 2 * t * p[i + 2] + 3 * u * t ** 2 * p[i + 4] + t ** 3 * p[i + 6];
+    const x = at(0) - w / 2, y = at(1) - h / 2;
+    if (occupied.some((r) => x < r.x + r.w + 3 && x + w + 3 > r.x && y < r.y + r.h + 3 && y + h + 3 > r.y)) continue;
+    const rect = { x, y, w, h };
+    occupied.push(rect);
+    return rect;
+  }
+}
 // A gateway: the point on an open box's border where its arrows to one neighbour leave, lined up with that neighbour.
 function port(box, other) {
   const r = pos.get(box), o = pos.get(other);
@@ -389,16 +433,17 @@ function renderEdges() {
   for (const r of pos.values()) { W = Math.max(W, r.x + r.w); H = Math.max(H, r.y + r.h); }
   svg.setAttribute("width", W); svg.setAttribute("height", H);
   const hot = sel ? hotSet() : null;
-  const { trunks, branches } = bundles();
+  if (view === "folders" && !sel && !chg) { svg.innerHTML = ""; return; }
+  const { trunks, branches } = view === "folders" && !sel ? { trunks: new Map(), branches: new Map() } : bundles();
   const sw = (w) => Math.min(4, 1.1 + Math.log2(w) * 0.45).toFixed(2);
   const end = (box, other) => (isOpen(box) ? port(box, other) : side(pos.get(box), pos.get(other)));
-  const hotTrunk = (t) => hot && (t.a === sel || t.b === sel || t.ends.has(sel));
+  const hotTrunk = (t) => hot && (view === "folders" || t.a === sel || t.b === sel || t.ends.has(sel));
   let paths = "", dots = "", labels = "";
   // quiet: inside a box only its strong connections show, and utility hubs stay silent, until something is selected
   const maxW = new Map();
   for (const t of trunks.values()) maxW.set(t.box, Math.max(maxW.get(t.box) || 0, t.w));
   const isQuiet = (id) => chains.get(id).some((x) => N.get(x).quiet);
-  const shown = (k) => { const t = trunks.get(k); return hotTrunk(t) || (!isQuiet(t.a) && !isQuiet(t.b) && !(t.box !== D.root && t.w < maxW.get(t.box) * 0.15)); };
+  const shown = (k) => { const t = trunks.get(k); return hotTrunk(t) || (view !== "folders" && !isQuiet(t.a) && !isQuiet(t.b) && !(t.box !== D.root && t.w < maxW.get(t.box) * 0.15)); };
   for (const [k, t] of trunks) if (!shown(k)) trunks.delete(k);
   for (const br of branches.values()) {
     if (!trunks.has(br.trunk)) continue;
@@ -409,6 +454,9 @@ function renderEdges() {
     const isHot = hot && (br.n === sel || br.box === sel || br.other === sel || hotTrunk(trunks.get(br.trunk)) && trunks.get(br.trunk).ends.has(sel) && br.n === sel);
     paths += `<path class="e br${isHot ? " hot" : ""}" stroke-width="${Math.min(2.2, 0.8 + Math.log2(br.w) * 0.3).toFixed(2)}" d="${c.d}"/>`;
   }
+  // Keep the entire closed card and the header of each open box clear.
+  const occupied = [];
+  for (const [id, r] of pos) if (id !== D.root) occupied.push(isOpen(id) ? { ...r, h: 50 } : r);
   for (const t of trunks.values()) {
     const [x1, y1, dx1, dy1] = end(t.a, t.b), [x2, y2, dx2, dy2] = end(t.b, t.a);
     const c = curve(x1, y1, dx1, dy1, x2, y2, dx2, dy2);
@@ -416,11 +464,12 @@ function renderEdges() {
     const ms = t.ba ? ' marker-start="url(#ah)"' : "", me = t.ab ? ' marker-end="url(#ah)"' : "";
     paths += `<path class="e${isHot ? " hot" : ""}${t.w <= 2 ? " weak" : ""}" stroke-width="${sw(t.w)}" d="${c.d}"${ms}${me}/>`;
     for (const [box, x, y] of [[t.a, x1, y1], [t.b, x2, y2]]) if (isOpen(box)) dots += `<circle class="gw${isHot ? " hot" : ""}" cx="${x}" cy="${y}" r="4.5"/>`;
-    const lab = [...t.l].slice(0, 2).join(" · ");
-    if (lab && ((zone(t.a) !== zone(t.b) && t.w > 2) || isHot)) {
-      const lw = lab.length * 6.6 + 14;
-      labels += `<g class="lb${isHot ? " hot" : ""}"><rect x="${c.mx - lw / 2}" y="${c.my - 11}" width="${lw}" height="22" rx="11"/><text x="${c.mx}" y="${c.my + 4}" text-anchor="middle">${esc(lab)}</text></g>`;
-    }
+    if (!isHot && (zone(t.a) === zone(t.b) || t.w <= 2)) continue;
+    const protocols = [...t.l].filter((label) => !importLabels.has(label));
+    const lab = (protocols.length ? protocols : isHot ? [...t.l] : []).slice(0, 2).join(" · ");
+    if (!lab) continue;
+    const r = placeLabel(c.p, lab, occupied);
+    if (r) labels += `<g class="lb${isHot ? " hot" : ""}"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="11"/><text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 4}" text-anchor="middle">${esc(lab)}</text></g>`;
   }
   if (chg) for (const [list, cls] of [[span.add, "nw"], [span.del, "gone"]]) {
     const seen = new Set();
@@ -437,7 +486,10 @@ function renderEdges() {
 }
 function hotSet() {
   const s = new Set([sel]);
-  for (const e of visibleEdges()) { if (e.a === sel) s.add(e.b); if (e.b === sel) s.add(e.a); }
+  for (const e of visibleEdges()) {
+    if (view === "folders") { s.add(e.a); s.add(e.b); }
+    else { if (e.a === sel) s.add(e.b); if (e.b === sel) s.add(e.a); }
+  }
   for (const id of chains.get(sel)) s.add(id);
   return s;
 }
@@ -445,6 +497,7 @@ function paintSelection() {
   const hot = sel ? hotSet() : new Set();
   document.body.classList.toggle("dim", !!sel);
   for (const [id, el] of els) { el.classList.toggle("hot", hot.has(id)); el.classList.toggle("sel", id === sel); }
+  if (tip.classList.contains("on") && els.has(tipFor)) showTip(tipFor);
   renderEdges();
 }
 function fitTo(r, pad = 40, maxK = 1.15) {
@@ -454,7 +507,7 @@ function fitTo(r, pad = 40, maxK = 1.15) {
   return { k, x: (vw - r.w * k) / 2 - r.x * k, y: pad + (vh - pad * 2 - bottom - r.h * k) / 2 - r.y * k };
 }
 async function refresh(anchor, focus) {
-  if (busy) return; busy = true;
+  if (busy) return; busy = true; viewSel.disabled = true;
   const before = anchor && pos.get(anchor);
   pos = await layout();
   svg.classList.add("hide");
@@ -474,7 +527,7 @@ async function refresh(anchor, focus) {
   }
   applyCam(true);
   paintSelection();
-  setTimeout(() => { svg.classList.remove("hide"); busy = false; }, 440);
+  setTimeout(() => { svg.classList.remove("hide"); busy = false; viewSel.disabled = false; }, 440);
 }
 function toggle(id) {
   if (N.get(id).kind === "table") { if (N.get(id).columns.length > TROWS) { wide.has(id) ? wide.delete(id) : wide.add(id); refresh(id); } return; }
@@ -571,11 +624,24 @@ function showTip(id) {
   const cgHTML = cg ? `<div class="m">${[...cg.files.values()].slice(0, 8).map((f) => `${f.st === "A" ? "new " : f.st === "D" ? "deleted " : ""}${esc(f.p.split("/").pop())} +${f.add} −${f.del}`).join("<br>")}${cg.files.size > 8 ? `<br>…and ${cg.files.size - 8} more` : ""}</div>` : "";
   tip.innerHTML = cgHTML ? `<b>${esc(n.name)}</b><div class="m">+${cg.add} −${cg.del} in ${cg.files.size} file${cg.files.size === 1 ? "" : "s"}${n.kind === "file" ? " · Double-click for the diff" : ""}</div>${cgHTML}` : `<b>${esc(n.name)}</b>${n.summary ? `<p>${esc(n.summary)}</p>` : ""}${where || meta || how ? `<div class="m">${[meta, how].filter(Boolean).map(esc).join(" · ")}</div>${where}` : ""}`;
   for (const line of goImportLines(n, 4)) { const row = document.createElement("code"); row.textContent = line; tip.append(row); }
+  if (sel && !chains.get(id).includes(sel) && !chains.get(sel).includes(id)) {
+    const outgoing = new Set(), incoming = new Set();
+    for (const e of D.edges) {
+      const from = chains.get(e.s), to = chains.get(e.t);
+      if (from.includes(sel) && to.includes(id)) e.l.forEach((label) => outgoing.add(label));
+      else if (from.includes(id) && to.includes(sel)) e.l.forEach((label) => incoming.add(label));
+    }
+    for (const [from, to, labels] of [[sel, id, outgoing], [id, sel, incoming]]) if (labels.size) {
+      const row = document.createElement("p");
+      row.textContent = `${N.get(from).name} → ${N.get(to).name} · ${[...labels].join(" · ")}`;
+      tip.append(row);
+    }
+  }
   tip.classList.add("on");
 }
 stage.addEventListener("pointerleave", () => { tipFor = null; tip.classList.remove("on"); });
 
-const fitAll = () => { const r = pos.get(D.root); cam = fitTo(r, 30, 1.2); applyCam(true); };
+const fitAll = () => { const r = pos.get(D.root); if (!r) return; cam = fitTo(r, 30, 1.2); applyCam(true); };
 document.getElementById("fit").onclick = fitAll;
 document.getElementById("reset").onclick = () => { open = new Set([D.root, ...D.open]); sel = null; refresh(); setTimeout(fitAll, 30); };
 document.getElementById("tidy").onclick = () => { placed = {}; save(); pos = place(); renderNodes(); renderEdges(); };
@@ -611,23 +677,25 @@ const H = D.history, ticks = document.getElementById("ticks"), tticks = document
 const LANES = { c: H?.commits || [], t: H?.turns || [] }, laneEl = { c: ticks, t: tticks };
 const byH = new Map([...LANES.c, ...LANES.t].map((c) => [c.h, c]));
 const picked = () => (cur ? LANES[cur.lane].slice(cur.a, cur.b + 1) : []);
-let cur = null, chg = null, chgMax = 1, span = { add: [], del: [] }, diffData = null;
+let cur = null, chg = null, chgMax = 1, outsideView = 0, span = { add: [], del: [] }, diffData = null;
 function computeChanges() {
+  outsideView = 0;
   if (!cur) { chg = null; span = { add: [], del: [] }; return; }
   chg = new Map(); const addE = new Map(), delE = new Map();
   for (const c of picked()) {
     for (const f of c.files) {
-      if (!N.has(f.n)) continue;
-      for (const id of chains.get(f.n)) {
+      const node = view === "folders" ? D.historyNode(f) : f.n;
+      if (!N.has(node)) { outsideView++; continue; }
+      for (const id of chains.get(node)) {
         const v = chg.get(id) || chg.set(id, { add: 0, del: 0, files: new Map() }).get(id);
         v.add += f.add; v.del += f.del;
         const ff = v.files.get(f.p) || v.files.set(f.p, { p: f.p, add: 0, del: 0, st: f.st, commits: [] }).get(f.p);
         ff.add += f.add; ff.del += f.del; ff.commits.push(c.h); if (f.st === "A" || f.st === "D") ff.st = f.st;
       }
-      if (f.st === "A" && f.n.startsWith("f:")) chg.get(f.n).added = true;
+      if (f.st === "A" && N.get(node).kind === "file") chg.get(node).added = true;
     }
-    for (const [s0, t0] of c.edges.add) { const k = s0 + ">" + t0; if (delE.has(k)) delE.delete(k); else addE.set(k, [s0, t0]); }
-    for (const [s0, t0] of c.edges.del) { const k = s0 + ">" + t0; if (addE.has(k)) addE.delete(k); else delE.set(k, [s0, t0]); }
+    for (const [s0, t0] of c.edges.add) { if (!N.has(s0) || !N.has(t0)) continue; const k = s0 + ">" + t0; if (delE.has(k)) delE.delete(k); else addE.set(k, [s0, t0]); }
+    for (const [s0, t0] of c.edges.del) { if (!N.has(s0) || !N.has(t0)) continue; const k = s0 + ">" + t0; if (addE.has(k)) addE.delete(k); else delE.set(k, [s0, t0]); }
   }
   chg.delete(D.root);
   span = { add: [...addE.values()], del: [...delE.values()] };
@@ -645,7 +713,7 @@ function setSpan(a, b, lane = "c") {
   const cap = document.getElementById("cap");
   if (cur) {
     const cs = picked(), isT = cur.lane === "t", add = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.add, 0), 0), del = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.del, 0), 0);
-    const out = cs.reduce((x, c) => x + c.out, 0);
+    const out = cs.reduce((x, c) => x + c.out, outsideView);
     document.getElementById("capT").textContent = cs.length === 1 ? cs[0].s : `${cs.length} ${isT ? "turns" : "commits"}`;
     document.getElementById("capM").textContent = (cs.length === 1 ? (isT ? `${cs[0].a} · ${fmtWhen(cs[0].d)}` : `${cs[0].sh} · ${cs[0].a} · ${fmtDay(cs[0].d)}`) : `${fmtDay(cs[0].d)} → ${fmtDay(cs[cs.length - 1].d)}`) + ` · +${add.toLocaleString()} −${del.toLocaleString()}` + (span.add.length || span.del.length ? ` · ${span.add.length} new, ${span.del.length} gone arrows` : "") + (out ? ` · ${out} files off the map` : "");
     cap.classList.add("on");
@@ -746,10 +814,10 @@ const ASK_CHARS = 60000;
 let srcData, srcLoad;
 const loadSource = () => srcLoad ??= (D.source ? fetch(D.source).then((r) => r.json()).catch(() => null) : Promise.resolve(null)).then((d) => (srcData = d));
 const degree = new Map();
-for (const e of D.edges) for (const x of [e.s, e.t]) degree.set(x, (degree.get(x) || 0) + e.w);
+for (const e of DATA.edges) for (const x of [e.s, e.t]) degree.set(x, (degree.get(x) || 0) + e.w);
 async function codeContext(id, budget) {
   const src = await loadSource(); if (!src) return { text: "", full: 0 };
-  const n = N.get(id);
+  const n = N.get(id); if (!n) return { text: "", full: 0 };
   let picks;
   if (n.kind === "file") { // the file, then the files it talks to
     const nb = new Set(); for (const e of D.edges) { if (e.s === id && N.get(e.t)?.kind === "file") nb.add(e.t); if (e.t === id && N.get(e.s)?.kind === "file") nb.add(e.s); }
@@ -877,10 +945,26 @@ document.getElementById("askF").addEventListener("submit", (ev) => { ev.preventD
 document.getElementById("askX").onclick = () => { ctrl?.abort(); ask.classList.remove("on"); };
 addEventListener("keydown", (ev) => { if (ev.key === "Escape") { hideMenu(); if (diffBox.classList.contains("on")) diffBox.classList.remove("on"); else if (cur && !sel) setSpan(null); } });
 
+viewSel.onchange = async () => {
+  openViews.set(view, open);
+  sel = null; hideMenu(); ask.classList.remove("on"); ctrl?.abort(); askId = null;
+  clearTimeout(tipTimer); tipFor = null; tip.classList.remove("on");
+  useView(viewSel.value);
+  const url = new URL(location.href); url.searchParams.set("view", view);
+  try { window.history.replaceState(null, "", url); } catch {}
+  try { localStorage.setItem(KEY + ":view", view); } catch {}
+  // Keep the selected commit/range. Recompute file totals against the new ancestors before painting.
+  for (const el of els.values()) el.remove();
+  els.clear(); pos.clear();
+  if (cur) setSpan(cur.a, cur.b, cur.lane);
+  await refresh();
+  fitAll(); viewSel.blur();
+};
+
 (async () => {
   pos = await layout();
   document.getElementById("load").remove();
-  renderNodes(); fitAll(); paintSelection();
+  renderNodes(); fitAll(); paintSelection(); viewSel.disabled = false;
 })();
 }
 </script>
