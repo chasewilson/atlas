@@ -368,9 +368,12 @@ function fileNames(list) {
   const all = [...segs.values()];
   for (const s of all) { let i = 0; while (i < s.length - 1 && i < all[0].length - 1 && s[i] === all[0][i]) i++; common = Math.min(common, i); }
   // the tail a name starts from: the path inside the group if short, else folder + name; generic names keep folders
+  const short = (s) => s.length - common <= SHORT.parts && s.slice(common).join("/").length <= SHORT.chars;
+  // one style per group for JVM files: if any of them shrinks to its class name, they all do
+  const jvmShrinks = [...segs].some(([f, s]) => JVM_FILE.test(f) && !short(s));
   const tailOf = (s, f) => {
-    const rel = s.length - common;
-    let t = rel <= SHORT.parts && s.slice(common).join("/").length <= SHORT.chars ? rel : JVM_FILE.test(f) ? 1 : Math.min(2, rel);
+    const rel = s.length - common, jvm = JVM_FILE.test(f);
+    let t = jvm && jvmShrinks ? 1 : short(s) ? rel : jvm ? 1 : Math.min(2, rel);
     if (t === 1 && GENERIC.test(s[s.length - 1]) && s.length > 1) t = 2;
     while (t > 1 && t < s.length && /^[[(@]/.test(s[s.length - t])) t++; // keep [param], (group), @slot folders with their parent
     return t;

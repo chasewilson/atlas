@@ -3,14 +3,19 @@
 Atlas follows the `version` in `.claude-plugin/plugin.json`. Claude Code uses it to decide whether there's an
 update, so raise it with every release (see "Releasing" in the README).
 
-## Unreleased
+## 0.3.1 (2026-12-10)
 
-- **Short file names for long paths.** File boxes keep their path inside the group, as before, when it's short
-  (up to 4 parts, 32 characters). Longer paths shrink: Java/Kotlin/Apex files show the class name, others their
-  folder + name, and only clashing names reach further up (`rest/ErrorMapper`, `core/…/Startup`). JVM layout folders
-  (`src/main/java`) and a prefix every module shares (`OrderService-`) never count. A lone generic name keeps its
-  folder (`billing/page`, `db/index`). The full path is still in the tooltip.
-- File boxes size to their real text width (up to ~38 characters), and longer names lose their middle, not their end.
+- **Short file names for long paths** (#8, by moshethebeadle). File boxes keep their path inside the group, as
+  before, when it's short (up to 4 parts, 32 characters). Longer paths shrink: Java/Kotlin/Apex files show the class
+  name, others their folder + name, and only clashing names reach further up (`rest/ErrorMapper`, `core/…/Startup`).
+  JVM layout folders (`src/main/java`) and a prefix every module shares (`OrderService-`) never count. A lone
+  generic name keeps its folder (`billing/page`, `db/index`). The full path is still in the tooltip.
+- File boxes size to their real text width (up to ~38 characters), and longer names lose their middle, not their
+  end (#8).
+- Java/Kotlin/Apex files in one group share one naming style: if one shrinks to its class name, they all do.
+- **Fix:** a name or summary containing `` $` ``, `$'`, `$&` or `$$` no longer breaks the page (#6, by vpatel85).
+- **Fix:** extensions Atlas has no import reader for (Go, C#, Ruby…) no longer crash the build. Their files are
+  placed, counted and in the history, just without arrows (#9, by dh1011; fixes #2).
 
 ## 0.3.0 (2026-12-10)
 

@@ -97,3 +97,13 @@ test("every name in a group is unique", () => {
   }, [{ id: "g", name: "G", paths: ["**"] }]);
   assert.equal(new Set(Object.values(n)).size, 3, JSON.stringify(n));
 });
+
+test("JVM files in one group share one style: all class names once any name shrinks", () => {
+  const n = names({
+    "src/main/java/com/x/Controllers/ProblemController.java": J("com.x.Controllers", "ProblemController"),
+    "src/main/java/com/x/Controllers/UserController.java": J("com.x.Controllers", "UserController"),
+    "src/main/java/com/x/Controllers/UserProblemController.java": J("com.x.Controllers", "UserProblemController"),
+    "src/main/java/com/x/Configurations/RestConfig.java": J("com.x.Configurations", "RestConfig"),
+  }, [{ id: "api", name: "API", paths: ["**"] }]);
+  assert.deepEqual(Object.values(n).sort(), ["ProblemController", "RestConfig", "UserController", "UserProblemController"]);
+});
