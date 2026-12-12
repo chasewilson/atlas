@@ -93,7 +93,7 @@ Keep these files local, including when copying or backing up the repository or u
 /plugin install atlas@atlas
 ```
 
-Then run `/atlas` in any repo (JS/TS, Java/Kotlin, Python, Salesforce Apex and LWC). Run it again later to refresh the map and history.
+Then run `/atlas` in any repo (JS/TS, Java/Kotlin, Go, Python, C/C++, Salesforce Apex and LWC). Run it again later to refresh the map and history.
 
 Installing the plugin also turns on the Claude row. Start a new session afterwards, because hooks load when a
 session starts. From then on, each turn that changes code in a repo with an atlas (`.atlas/model.json`) is

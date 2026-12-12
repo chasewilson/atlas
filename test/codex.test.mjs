@@ -97,6 +97,37 @@ test("records overlapping turns, preserves staging, and ignores preexisting edit
   assert.ok(fs.existsSync(path.join(repo, ".atlas/diffs.json")));
 });
 
+test("Codex rebuilds C++ and Python dependencies and records the changed edges", async t => {
+  const repo = await fixture(t);
+  await mapped(repo);
+  const write = (file, text) => fs.writeFileSync(path.join(repo, file), text);
+  write(".atlas/model.json", JSON.stringify({ ...model, includeRoots: ["api"] }));
+  fs.mkdirSync(path.join(repo, "api"));
+  fs.mkdirSync(path.join(repo, "app/src/lib"), { recursive: true });
+  write("api/old.hpp", "");
+  write("api/new.hpp", "");
+  write("loan.cpp", "#include <old.hpp>\n");
+  write("app/src/lib/a.py", "x = 1\n");
+  write("app/src/lib/b.py", "y = 2\n");
+  write("app/src/main.py", "from lib.a import x\n");
+
+  await event(repo, "UserPromptSubmit");
+  write("loan.cpp", "#include <new.hpp>\n");
+  write("app/src/main.py", "from lib.a import x\nfrom lib.b import y\n");
+  await event(repo, "Stop");
+
+  const html = read(path.join(repo, ".atlas/atlas.html"));
+  const data = JSON.parse(html.split("const DATA=")[1].split("</script>")[0].trim().replace(/;$/, ""));
+  const added = [["f:loan.cpp", "f:api/new.hpp"], ["f:app/src/main.py", "f:app/src/lib/b.py"]];
+  assert.deepEqual(new Set(data.edges.map(e => [e.s, e.t])), new Set([
+    ...added, ["f:app/src/main.py", "f:app/src/lib/a.py"],
+  ]));
+  assert.equal(data.history.turns.length, 1);
+  const { add, del } = data.history.turns[0].edges;
+  assert.deepEqual(new Set(add), new Set(added));
+  assert.deepEqual(del, [["f:loan.cpp", "f:api/old.hpp"]]);
+});
+
 test("branch changes and same-tree commits refresh history without inventing code edits", async t => {
   const repo = await fixture(t);
   await mapped(repo);

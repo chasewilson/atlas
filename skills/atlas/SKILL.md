@@ -11,7 +11,7 @@ box in place, arrows attach to the deepest open box, and arrows leaving an open 
 its border. Hovering shows one line. Your job is the **meaning**. The builder works out the **facts**.
 
 Files in this skill's folder (the base directory shown when this skill loads):
-- `build.mjs`: scans the repo (JS/TS, Java/Kotlin, Go, Python, and Apex classes/triggers and Lightning Web
+- `build.mjs`: scans the repo (JS/TS, Java/Kotlin, Go, Python, C/C++, and Apex classes/triggers and Lightning Web
   Components for Salesforce DX), places every file in your groups, derives arrows
   from real imports, detects outside services, and writes `atlas.html` + `index.json` beside the model.
 - `viewer.html`: the page. **Don't restyle or edit it** for a single repo.
@@ -93,6 +93,7 @@ Hand-placed positions live in the viewer's browser storage. Rebuilding never mov
   "name": "Shelf",
   "framework": "next",                 // optional: Next.js route summaries and client /api calls
   "exclude": ["test/**", "scripts/**"], // globs; node_modules, build, dist, target… are always skipped
+  "includeRoots": ["", "include", "src"], // optional C/C++ search paths, relative to the repo
   "open": ["world"],                   // keep as is: the page starts at the top level
   "theme": "auto",                     // optional default: auto | light | dark | pastel | blueprint | neon (readers can switch)
   "root": { "id": "world", "kind": "world", "name": "Shelf", "children": [
@@ -125,6 +126,12 @@ Kinds: `world` (the canvas), `actor`, `system`, `container`, `group` (default be
 
 **Go:** package boxes link callers to the packages they import. The builder reads module and workspace manifests
 without running Go. Tests and tagged sources contribute edges by default. See [Go package maps](../../docs/go.md).
+
+**C/C++** — Atlas reads literal `#include` directives without running a preprocessor. Quoted includes
+search the including file's directory first. Both forms then search the repository root, `include`
+and `src` in order. Set `includeRoots` in the model to replace this list. An unresolved include can
+match an external service by its first segment, e.g. `<linux/videodev2.h>` matches `"packages": ["linux"]`.
+Include headers in the groups' path globs.
 
 **Salesforce DX:** each package directory in `sfdx-project.json` (`force-app`, `2gp-packages/<name>`, …) is one
 Apex namespace. A class links to the classes in its own namespace whose names it uses. LWC `c/…` and

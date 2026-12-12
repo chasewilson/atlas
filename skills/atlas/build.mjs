@@ -27,7 +27,8 @@ const out = outArg > -1 ? path.resolve(args[outArg + 1]) : path.join(modelDir, "
 // In e.g. **/*_test.go the directory wildcard already consumes the filename prefix.
 // Combining the adjacent wildcards avoids quadratic backtracking on long paths.
 const globRe = (g) => new RegExp("^" + g.replace(/\*\*\/\*(?=[^*/])/g, "**").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$");
-const LANG = { ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".java": "jvm", ".kt": "jvm", ".cls": "jvm", ".trigger": "jvm", ".py": "py", ".go": "go" };
+const LANG = { ".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".java": "jvm", ".kt": "jvm", ".cls": "jvm", ".trigger": "jvm", ".py": "py", ".go": "go",
+  ".c": "cpp", ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp", ".h": "cpp", ".hh": "cpp", ".hpp": "cpp", ".hxx": "cpp", ".ipp": "cpp" };
 // Salesforce Apex reads like Java. .cls is also LaTeX's class file, so Apex only counts inside classes/ (and triggers/).
 const APEX_DIR = { ".cls": "classes", ".trigger": "triggers" };
 const isApex = (f) => { const d = APEX_DIR[path.extname(f)]; return !!d && f.split("/").slice(0, -1).includes(d); };
@@ -157,30 +158,71 @@ function jvmImports(f, text) {
   for (const p of scan) for (const { f: g, cls } of byPkg.get(p) || []) if (g !== f && words.has(cls)) local.add(g);
   return { local: [...local], external };
 }
-// Python: module index from file paths (with or without a leading src/), absolute and relative imports.
-const pyMods = new Map();
+// Python: module index from file paths (with or without the src/ folder above a package), absolute and relative imports.
+const pyMods = new Map(), pySrcAliases = new Map();
 for (const f of files) if (langOf(f) === "py") {
   const mod = f.replace(/\.py$/, "").replace(/\/__init__$/, "").split("/").join(".");
   pyMods.set(mod, f);
-  const m = mod.match(/^(?:src|lib|app)\.(.+)$/); if (m && !pyMods.has(m[1])) pyMods.set(m[1], f);
+  const m = mod.match(/^(?:src|lib|app)\.(.+)$/);
+  if (m && !pyMods.has(m[1])) pyMods.set(m[1], f);
+  // Outside a project, only expose an alias if it identifies a single module.
+  const alias = mod.match(/^.*\.src\.(.+)$/)?.[1];
+  if (alias) pySrcAliases.set(alias, pySrcAliases.has(alias) ? null : f);
 }
 function pyImports(f, text) {
   const local = new Set(), external = [];
   const here_ = f.replace(/\.py$/, "").split("/").slice(0, -1);
-  const find = (mod) => { let parts = mod.split("."); while (parts.length) { const hit = pyMods.get(parts.join(".")); if (hit) return hit; parts = parts.slice(0, -1); } return null; };
+  // Prefer the importing project's src/ over another project's same-named package.
+  const root = here_.slice(0, here_.lastIndexOf("src") + 1).join(".");
+  const lookup = (mod) => (root && pyMods.get(root + "." + mod)) || pyMods.get(mod) || pySrcAliases.get(mod);
+  const find = (mod) => {
+    while (mod) {
+      const hit = lookup(mod);
+      if (hit) return hit;
+      const dot = mod.lastIndexOf(".");
+      if (dot < 0) break;
+      mod = mod.slice(0, dot);
+    }
+  };
   const abs = (dots, mod) => (dots ? [...here_.slice(0, here_.length - (dots - 1)), ...(mod ? mod.split(".") : [])].join(".") : mod);
-  for (const m of text.matchAll(/^\s*from\s+(\.*)([\w.]*)\s+import\s+\(?([\w\s,*]+)\)?/gm)) {
+  // Names end at the line end unless parenthesized: letting them cross lines swallowed the next import line.
+  const code = text.replace(/#.*/g, "");
+  for (const m of code.matchAll(/^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import\b[ \t]*(?:\(([^)]*)\)|([\w \t,*]+))/gm)) {
     const base = abs(m[1].length, m[2]);
     let any = false;
-    for (const name of m[3].split(",").map((x) => x.trim().split(/\s+/)[0]).filter((x) => x && x !== "*")) { const hit = pyMods.get(base ? `${base}.${name}` : name); if (hit) { local.add(hit); any = true; } }
+    for (const item of (m[3] ?? m[4]).split(",")) {
+      const name = item.trim().split(/\s+/)[0];
+      if (!name || name === "*") continue;
+      const hit = lookup(base ? `${base}.${name}` : name);
+      if (hit) { local.add(hit); any = true; }
+    }
     if (!any) { const hit = find(base); if (hit) local.add(hit); else if (!m[1]) external.push(m[2].split(".")[0]); }
   }
-  for (const m of text.matchAll(/^\s*import\s+([\w., ]+)$/gm)) for (const mod of m[1].split(",").map((x) => x.trim().split(/\s+/)[0])) {
+  for (const m of code.matchAll(/^[ \t]*import[ \t]+([\w., \t]+)$/gm)) for (const mod of m[1].split(",").map((x) => x.trim().split(/\s+/)[0])) {
     const hit = find(mod); if (hit) local.add(hit); else external.push(mod.split(".")[0]);
   }
   return { local: [...local].filter((x) => x !== f), external };
 }
-const importsOf = { js: jsImports, jvm: jvmImports, py: pyImports };
+// Search only scanned paths. Quoted includes also search the including file's directory first.
+const cppRoots = model.includeRoots || ["", "include", "src"];
+function cppImports(f, text) {
+  const local = new Set(), external = [];
+  // Ignore commented directives without treating comment markers inside strings as comments.
+  const code = text.replace(/("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, literal) => literal ?? " ");
+  for (const m of code.matchAll(/^[ \t]*#[ \t]*include[ \t]*(?:"([^"\r\n]+)"|<([^>\r\n]+)>)/gm)) {
+    const spec = m[1] ?? m[2];
+    const roots = m[1] ? [path.posix.dirname(f), ...cppRoots] : cppRoots;
+    let hit;
+    for (const root of roots) {
+      const candidate = path.posix.join(root, spec);
+      if (fileSet.has(candidate)) { hit = candidate; break; }
+    }
+    if (!hit) external.push(spec.split("/")[0]);
+    else if (hit !== f) local.add(hit);
+  }
+  return { local: [...local], external };
+}
+const importsOf = { js: jsImports, jvm: jvmImports, py: pyImports, cpp: cppImports };
 const scanImports = (f, text) => importsOf[langOf(f)]?.(f, text) ?? { local: [], external: [] };
 
 // 3b. Tables: read from Drizzle (pgTable/mysqlTable/sqliteTable), JPA @Entity classes, SQL CREATE TABLE and Prisma models.
@@ -580,6 +622,7 @@ const DECL = {
   js: /^\s*(export\s+(default\s+)?)?(async\s+)?(function\*?|class|interface|type|enum|const|let)\s+[\w$]+|^\s*export\s+\{|^\s*(public|private|protected|static|async|get|set)?\s*[\w$]+\s*\([^)]*\)\s*[:{]/,
   jvm: /^\s*(@\w+|((public|private|protected|internal|static|final|abstract|open|data|override|suspend)\s+)*(class|interface|enum|record|object|fun|val|var|void|[A-Z][\w<>,\[\] ?]*)\s+\w+\s*[({=:<]?)/,
   py: /^\s*(async\s+)?(def|class)\s+\w+|^[A-Z_][A-Z0-9_]*\s*=/,
+  cpp: /^\s*(#\s*define\s+\w+|(template\s*<.*>\s*)?(class|struct|union|namespace|enum(\s+class)?|using)\s+\w+|[\w~][\w:*&<>, ]*\([^)]*\)\s*(const\s*)?[{;:])/,
 };
 function outline(f, text) {
   const re = DECL[langOf(f)] || DECL.js;
