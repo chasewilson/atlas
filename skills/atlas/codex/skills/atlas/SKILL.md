@@ -38,6 +38,12 @@ absolute paths. In the commands below, `$atlas` is the absolute CLI path and
    inspect its diff. A copied question can be answered in this Codex thread
    using the actual repository files.
 
+For C/C++ projects, include headers in the groups' path globs. Quoted includes
+search the source file's directory first. Both include forms then search the
+repository root, `include` and `src`, in order. To replace that list, set
+`"includeRoots": ["include", "libs/core/include"]` at the top level of the model.
+Atlas reads literal includes without running a preprocessor.
+
 Use **Folders** in the viewer to explore repository paths and **Architecture** to
 explore the model's groups. When the user asks for automatic organization by path,
 set `"view": "folders"` at the top level of the local model and rebuild. Keep

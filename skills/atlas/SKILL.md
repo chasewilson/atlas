@@ -93,7 +93,7 @@ Hand-placed positions live in the viewer's browser storage. Rebuilding never mov
   "name": "Shelf",
   "framework": "next",                 // optional: Next.js route summaries and client /api calls
   "exclude": ["test/**", "scripts/**"], // globs; node_modules, build, dist, target… are always skipped
-  "includeRoots": ["include", "src"],  // optional, C/C++: where <angle> includes are looked up
+  "includeRoots": ["", "include", "src"], // optional C/C++ search paths, relative to the repo
   "open": ["world"],                   // keep as is: the page starts at the top level
   "theme": "auto",                     // optional default: auto | light | dark | pastel | blueprint | neon (readers can switch)
   "root": { "id": "world", "kind": "world", "name": "Shelf", "children": [
@@ -127,13 +127,11 @@ Kinds: `world` (the canvas), `actor`, `system`, `container`, `group` (default be
 **Go:** package boxes link callers to the packages they import. The builder reads module and workspace manifests
 without running Go. Tests and tagged sources contribute edges by default. See [Go package maps](../../docs/go.md).
 
-**C/C++:** arrows come from `#include`. A quoted include looks next to the including file first, then at the
-include roots; an angle include only looks at the roots, as the compiler does. The roots default to the repo
-root, `include` and `src`, which covers the usual layout (`<project/thing.h>` in `include/project/thing.h`);
-set `"includeRoots": ["libs", "include"]` in the model for anything else. An include that matches no file in
-the repo is external, named by its first segment, so `<linux/videodev2.h>` reaches an outside service declared
-with `"packages": ["linux"]`. Headers are boxes of their own: mark a utility header every file pulls in
-(`log.h`, `utils.h`) `"quiet": true`, or the map is a hairball.
+**C/C++** — Atlas reads literal `#include` directives without running a preprocessor. Quoted includes
+search the including file's directory first. Both forms then search the repository root, `include`
+and `src` in order. Set `includeRoots` in the model to replace this list. An unresolved include can
+match an external service by its first segment, e.g. `<linux/videodev2.h>` matches `"packages": ["linux"]`.
+Include headers in the groups' path globs.
 
 **Salesforce DX:** each package directory in `sfdx-project.json` (`force-app`, `2gp-packages/<name>`, …) is one
 Apex namespace. A class links to the classes in its own namespace whose names it uses. LWC `c/…` and
