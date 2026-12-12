@@ -25,7 +25,7 @@ function edgesOf(tree) {
   return new Set(data.edges.map((e) => `${e.s.replace(/^f:/, "")} -> ${e.t.replace(/^f:/, "")}`));
 }
 
-test("consecutive from-imports each make an arrow (#11)", () => {
+test("consecutive from-imports each make an arrow", () => {
   const edges = edgesOf({
     "app/main.py": [
       "from app.a import x",
@@ -54,4 +54,21 @@ test("a package under src/ in a project folder resolves from below src/", () => 
   });
   assert.ok(edges.has("services/worker/src/worker/main.py -> services/worker/src/worker/jobs.py"), [...edges].join(", "));
   assert.ok(edges.has("services/worker/src/worker/main.py -> services/worker/src/worker/queue.py"), [...edges].join(", "));
+});
+
+test("same-named packages under separate src roots resolve within their own project", () => {
+  const edges = edgesOf({
+    "a/src/pkg/jobs.py": "",
+    "b/src/pkg/jobs.py": "",
+    "b/src/pkg/queue.py": "",
+    "b/src/pkg/main.py": "from pkg import (\n    jobs as tasks,  # background jobs (async)\n    queue,\n)\nfrom .jobs import run\n",
+    "b/src/pkg/client.py": "import pkg.jobs  # background jobs\n",
+    "outside.py": "import pkg.jobs\nimport pkg.queue\n",
+  });
+  assert.deepEqual(edges, new Set([
+    "b/src/pkg/main.py -> b/src/pkg/jobs.py",
+    "b/src/pkg/main.py -> b/src/pkg/queue.py",
+    "b/src/pkg/client.py -> b/src/pkg/jobs.py",
+    "outside.py -> b/src/pkg/queue.py",
+  ]));
 });

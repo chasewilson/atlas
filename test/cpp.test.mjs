@@ -81,3 +81,18 @@ test("headers are files on the map, and a self-include is not an arrow", () => {
   assert.ok(data.nodes.some((n) => n.path === "src/log.h" && n.parent === "g"));
   assert.equal(edges.size, 0, [...edges].join(", "));
 });
+
+test("quoted includes prefer siblings and angle includes respect root order", () => {
+  const { edges } = atlas({
+    "app/client.c": '#include "api.h"\n',
+    "app/server.cc": '# include <api.h>\n/*\n#include "disabled.h"\n*/\n',
+    "app/api.h": "",
+    "app/disabled.h": "",
+    "v1/api.h": "",
+    "v2/api.h": "",
+  }, { ...flat, includeRoots: ["v2/", "v1"] });
+  assert.deepEqual(edges, new Set([
+    "f:app/client.c -> f:app/api.h",
+    "f:app/server.cc -> f:v2/api.h",
+  ]));
+});
